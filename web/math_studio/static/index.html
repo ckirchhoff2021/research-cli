@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Math Studio · 曲线曲面工作室</title>
+<link rel="stylesheet" href="styles.css">
+<script src="vendor/plotly.min.js"></script>
+<script src="vendor/math.min.js"></script>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── 左侧控制栏 ── -->
+  <aside class="sidebar glass">
+    <div class="brand">
+      <div class="brand-logo">∫</div>
+      <div>
+        <h1>Math Studio</h1>
+        <p>曲线曲面工作室</p>
+      </div>
+    </div>
+
+    <!-- AI 区 -->
+    <section class="ai-box">
+      <div class="ai-title">✨ AI 文本转图形</div>
+      <textarea id="aiInput" rows="3"
+        placeholder="例如：画一颗爱心 / 八叶玫瑰线 / 莫比乌斯带 / 水面涟漪…"></textarea>
+      <div class="ai-chips" id="aiChips"></div>
+      <button class="btn btn-primary btn-block" id="aiBtn">
+        <span class="btn-label">✨ 生成图形</span>
+      </button>
+      <div class="ai-status" id="aiStatus"></div>
+    </section>
+
+    <!-- 模式 -->
+    <section class="panel">
+      <div class="panel-title">图形类型</div>
+      <div class="mode-tabs" id="modeTabs">
+        <button data-mode="yfx">y=f(x)</button>
+        <button data-mode="parametric2d">参数 2D</button>
+        <button data-mode="polar">极坐标</button>
+        <button data-mode="zfx">z=f(x,y)</button>
+        <button data-mode="parametric3d">参数 3D</button>
+      </div>
+    </section>
+
+    <!-- 系列编辑器 -->
+    <section class="panel">
+      <div class="panel-title">
+        表达式
+        <button class="btn-mini" id="addSeriesBtn" title="添加一条曲线">＋ 曲线</button>
+      </div>
+      <div id="seriesEditor" class="series-editor"></div>
+
+      <div class="panel-title" style="margin-top:14px">范围与精度</div>
+      <div id="rangeEditor" class="range-editor"></div>
+      <div class="field" id="samplesField">
+        <label>采样点</label>
+        <input type="number" id="samplesInput" value="800" min="100" max="3000" step="100">
+      </div>
+      <div class="field hidden" id="gridField">
+        <label>网格密度</label>
+        <input type="number" id="gridInput" value="80" min="20" max="150" step="10">
+      </div>
+
+      <div class="field">
+        <label>标题</label>
+        <input type="text" id="titleInput" value="未命名图形" maxlength="30">
+      </div>
+    </section>
+
+    <div class="sidebar-actions">
+      <button class="btn btn-primary btn-block" id="plotBtn">📈 绘制</button>
+      <button class="btn btn-ghost btn-block" id="saveBtn">💾 存入画廊</button>
+    </div>
+  </aside>
+
+  <!-- ── 中间画布 ── -->
+  <main class="stage">
+    <div class="stage-topbar glass">
+      <div class="crumb" id="crumbTitle">未命名图形</div>
+      <div class="stage-tools">
+        <button class="tool-btn" id="resetViewBtn" title="重置视角">🎯 视角</button>
+        <button class="tool-btn" id="downloadPngBtn" title="下载 PNG">🖼️ PNG</button>
+        <button class="tool-btn" id="downloadSvgBtn" title="下载 SVG（2D）">📐 SVG</button>
+      </div>
+    </div>
+    <div class="plot-wrap glass">
+      <div id="plot"></div>
+      <div class="plot-error hidden" id="plotError"></div>
+      <div class="plot-hint" id="plotHint">在左侧输入表达式，或用一句话让 AI 生成图形</div>
+    </div>
+    <div class="explanation glass" id="explanationBar"></div>
+  </main>
+
+  <!-- ── 右侧资源栏 ── -->
+  <aside class="rail glass">
+    <div class="rail-tabs">
+      <button class="rail-tab active" data-tab="presets">🌟 预设</button>
+      <button class="rail-tab" data-tab="gallery">🖼️ 画廊 <span id="galleryCount" class="badge">0</span></button>
+    </div>
+    <div class="rail-body">
+      <div class="rail-pane active" id="pane-presets"></div>
+      <div class="rail-pane" id="pane-gallery"></div>
+    </div>
+  </aside>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
