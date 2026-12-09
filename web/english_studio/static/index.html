@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>English Studio · 英语进阶工作室</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  /* ── 补充样式（主样式见 styles.css）── */
+  .hidden{display:none !important}
+  .sp{flex:1}
+  .wordchip.on{background:#efecff !important;border-color:var(--indigo) !important;color:var(--indigo) !important}
+  .wordchip .ck{font-size:12px;margin-left:2px}
+  .game-back{margin-bottom:14px}
+  .ai-card{margin-bottom:18px}
+  .ai-sub{font-size:16px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .ai-input select{padding:11px 14px;border-radius:14px;border:2px solid var(--line);font-family:inherit;font-size:15px;background:#fff;color:var(--ink)}
+  .quiz-ph .speak-btn{width:36px;height:36px;font-size:16px;margin:0 0 0 8px;vertical-align:middle;padding:0}
+  .slot-box.ok{border-color:var(--green) !important;background:#e7f8f1 !important;color:#1d8f68 !important}
+  .slot-box.bad{border-color:var(--red) !important;background:#fdeceb !important}
+  @keyframes confettiFall{to{transform:translateY(108vh) rotate(720deg)}}
+  .confetti{top:-20px;animation-name:confettiFall;animation-timing-function:linear;animation-fill-mode:forwards}
+  #meteorZone .stars span{position:absolute;width:3px;height:3px;background:#fff;border-radius:50%;opacity:.7}
+  .meteor.explode{transform:scale(1.7);opacity:0;transition:.25s}
+  .meteor-over{position:absolute;inset:0;background:rgba(34,27,64,.85);display:flex;flex-direction:column;
+    align-items:center;justify-content:center;color:#fff;gap:12px;z-index:5;text-align:center;padding:20px}
+  .meteor-over h2{font-size:34px}
+  .mq-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .mq-stat{font-weight:800;color:var(--purple);margin:8px 0 2px}
+  .ai-q{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#faf9ff}
+  .ai-q .qt{font-weight:700;margin-bottom:9px;font-size:15.5px}
+  .ai-opt{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--line);
+    border-radius:11px;padding:10px 14px;margin-bottom:8px;font-weight:600;font-size:15px;color:var(--ink)}
+  .ai-opt:hover{border-color:var(--indigo)}
+  .ai-opt.ok{border-color:var(--green);background:#e7f8f1;color:#1d8f68}
+  .ai-opt.no{border-color:var(--red);background:#fdeceb;color:#d3463e}
+  .ai-why{font-size:13px;color:var(--muted);margin-top:6px}
+  .story-title{font-family:var(--hand);font-size:24px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:10px}
+  @media (max-width:760px){.mq-opts{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="logo">
+      <div class="badge">🔤</div>
+      <div>English Studio<small>进阶拼读 · 科学记单词</small></div>
+    </div>
+    <nav class="tabs">
+      <button data-view="home" class="active">🏠 首页</button>
+      <button data-view="study">🃏 背单词</button>
+      <button data-view="games">🎮 游戏闯关</button>
+      <button data-view="lessons">📖 拼读课</button>
+      <button data-view="ai">✨ AI 魔法</button>
+    </nav>
+    <div class="streak-pill">🔥 <span id="streakN">0</span> 天</div>
+    <div class="xp-pill">⭐ <span id="xpN">0</span> XP</div>
+  </div>
+</header>
+
+<main>
+  <!-- ══════ 首页 ══════ -->
+  <section class="view show" id="view-home">
+    <div class="dash-head">
+      <div class="dash-hello">
+        <h1 id="helloTitle">Hi，小小单词侠！</h1>
+        <p id="helloSub">每天 10 分钟：拼读微课 + 闪卡间隔复习 + 创意游戏，单词记得牢又好玩。</p>
+      </div>
+      <div class="rings">
+        <div class="ring-box">
+          <div class="ring">
+            <svg width="78" height="78">
+              <defs>
+                <linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#5b5bd6"/><stop offset="1" stop-color="#9b6de0"/>
+                </linearGradient>
+                <linearGradient id="g2" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#45cf9e"/><stop offset="1" stop-color="#34b58a"/>
+                </linearGradient>
+              </defs>
+              <circle cx="39" cy="39" r="33" stroke="#edeaf8" stroke-width="8" fill="none"/>
+              <circle id="ringToday" cx="39" cy="39" r="33" stroke="url(#g1)" stroke-width="8" fill="none"
+                      stroke-linecap="round" stroke-dasharray="207.3" stroke-dashoffset="207.3"/>
+            </svg>
+            <div class="v" id="ringTodayV">0/20</div>
+          </div>
+          <div class="lbl">今日复习</div>
+        </div>
+        <div class="ring-box">
+          <div class="ring">
+            <svg width="78" height="78">
+              <circle cx="39" cy="39" r="33" stroke="#e7f8f1" stroke-width="8" fill="none"/>
+              <circle id="ringMaster" cx="39" cy="39" r="33" stroke="url(#g2)" stroke-width="8" fill="none"
+                      stroke-linecap="round" stroke-dasharray="207.3" stroke-dashoffset="207.3"/>
+            </svg>
+            <div class="v" id="ringMasterV">0%</div>
+          </div>
+          <div class="lbl">总掌握率</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="grid stat-cards">
+      <div class="stat"><div class="ic">📚</div><div class="n" id="stLearned">0</div><div class="t">已学单词</div></div>
+      <div class="stat"><div class="ic">🏆</div><div class="n" id="stMastered">0</div><div class="t">已掌握</div></div>
+      <div class="stat"><div class="ic">🔥</div><div class="n" id="stStreak">0</div><div class="t">连续打卡</div></div>
+      <div class="stat"><div class="ic">⭐</div><div class="n" id="stXp">0</div><div class="t">累计 XP</div></div>
+    </div>
+
+    <div class="due-banner" id="dueBanner">
+      <div class="big" id="dueEmoji">⏰</div>
+      <div>
+        <h3 id="dueTitle">有单词等你复习</h3>
+        <p id="dueSub">间隔复习刚好到期，趁热打铁记得牢。</p>
+      </div>
+      <div class="sp"></div>
+      <button class="btn amber" id="dueBtn">开始复习 →</button>
+    </div>
+
+    <div class="card" style="margin-bottom:20px">
+      <h2 class="section">🗓️ 打卡日历</h2>
+      <p class="sub">坚持每天学一点，格子越亮越厉害</p>
+      <div class="heatmap" id="heatmap"></div>
+    </div>
+
+    <h2 class="section">📚 选择词库开始闯关</h2>
+    <p class="sub">8 个主题词库 · 140+ 个进阶单词，点击卡片即可开始</p>
+    <div class="grid deck-grid" id="deckGrid"></div>
+  </section>
+
+  <!-- ══════ 背单词 ══════ -->
+  <section class="view" id="view-study">
+    <h2 class="section">🃏 闪卡背单词</h2>
+    <p class="sub">先看英文回想意思，再翻面对答案。系统会用间隔重复法（SRS），在你快要忘记时安排复习。</p>
+    <div class="study-top">
+      <select id="deckSelect"></select>
+      <div class="progress-line"><i id="studyBar" style="width:0"></i></div>
+      <div class="study-stat" id="studyStat">准备开始</div>
+    </div>
+    <div id="studyArea"></div>
+  </section>
+
+  <!-- ══════ 游戏闯关 ══════ -->
+  <section class="view" id="view-games">
+    <h2 class="section">🎮 游戏闯关中心</h2>
+    <p class="sub">在游戏里和单词多见面，玩着玩着就记住了。答错的词会自动标记，出现在复习队列里。</p>
+    <div class="study-top" id="gameHomeTop">
+      <select id="gameDeck"></select>
+      <div class="study-stat">选一个游戏开始挑战 👇</div>
+    </div>
+    <div class="grid game-grid" id="gameGrid">
+      <button class="game-card" data-game="meaning">
+        <div class="gi" style="background:#efecff">🎯</div>
+        <h4>看词选义</h4>
+        <p>看英文单词，选出正确的中文意思。</p>
+        <span class="tag">10 题 · 词义反应</span>
+      </button>
+      <button class="game-card" data-game="spell">
+        <div class="gi" style="background:#e7f8f1">🧩</div>
+        <h4>拼单词</h4>
+        <p>听发音、看中文，用字母块拼出单词。</p>
+        <span class="tag">8 题 · 拼写强化</span>
+      </button>
+      <button class="game-card" data-game="match">
+        <div class="gi" style="background:#fff4e0">🔗</div>
+        <h4>中英连连看</h4>
+        <p>把英文单词和中文意思快速配对。</p>
+        <span class="tag">6 对 · 眼疾手快</span>
+      </button>
+      <button class="game-card" data-game="meteor">
+        <div class="gi" style="background:#f0edff">☄️</div>
+        <h4>打字流星</h4>
+        <p>单词像流星一样坠落，快打字把它们击碎！</p>
+        <span class="tag">连击 · 键盘挑战</span>
+      </button>
+    </div>
+    <div id="gameArea" class="hidden"></div>
+  </section>
+
+  <!-- ══════ 拼读课 ══════ -->
+  <section class="view" id="view-lessons">
+    <h2 class="section">📖 进阶拼读微课</h2>
+    <p class="sub">7 节拼读规律微课，每节都有对比词、口诀和听力小测；点任意单词都能听发音。</p>
+    <div id="lessonList"></div>
+  </section>
+
+  <!-- ══════ AI 魔法 ══════ -->
+  <section class="view" id="view-ai">
+    <h2 class="section">✨ AI 记忆魔法</h2>
+    <p class="sub">让 AI 教练给难词编谐音联想、把一组词编成小故事、围绕词库出情景考题。</p>
+
+    <div class="card ai-card">
+      <div class="ai-sub">🧠 单词记忆法（谐音 + 词根 + 画面）</div>
+      <div class="ai-input">
+        <input id="mnInput" placeholder="输入一个难记的单词，如 butterfly" maxlength="40">
+        <button class="btn" id="mnBtn">生成记忆法</button>
+      </div>
+      <div id="mnResult"></div>
+    </div>
+
+    <div class="card ai-card">
+      <div class="ai-sub">📖 把单词编进一个小故事</div>
+      <div class="ai-input">
+        <select id="storyDeck"></select>
+        <button class="btn ghost sm" id="storyPick">🎲 随机选 6 个</button>
+        <button class="btn" id="storyBtn">✨ 生成故事</button>
+      </div>
+      <div id="storyChips" style="margin-bottom:10px"></div>
+      <div id="storyResult"></div>
+    </div>
+
+    <div class="card ai-card">
+      <div class="ai-sub">📝 AI 情景测验（5 题）</div>
+      <div class="ai-input">
+        <select id="quizDeck"></select>
+        <button class="btn amber" id="quizBtn">🪄 生成测验</button>
+      </div>
+      <div id="quizResult"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast"></div>
+
+<svg width="0" height="0" style="position:absolute"></svg>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

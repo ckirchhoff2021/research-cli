@@ -11,9 +11,11 @@ description: 生成图像、图像风格转换、多图融合的专业技能，�
 1. 文本生成图像：根据用户提示词生成指定风格的图像
 2. 图像风格转换：基于现有图像转换为目标风格
 3. 多图融合：支持传入多张参考图，让模型融合主体、风格或构图生成一张新图
-4. 自定义尺寸：支持指定输出图像分辨率（如"2K", "4K"）
+4. 自定义尺寸：支持指定输出图像分辨率（1K / 1.5K / 2K，Seedream 5.0 pro/flash）
 5. 批量风格迁移：对一整个参考图目录批量生成多种风格海报（`scripts/batch.py`，并发+断点续跑）
 6. 自动保存：所有生成的图像自动保存到outputs目录
+7. 图层拆分：一张图自动拆成底图 + 多个透明图层（scripts/layer_decompose.py）
+8. 交互编辑：坐标/标记精准局部改图（scripts/interactive_edit.py）
 
 ## 工作流程
 
@@ -48,7 +50,7 @@ description: 生成图像、图像风格转换、多图融合的专业技能，�
 |------|------|------|
 | prompt | 是 | 图像描述/风格描述提示词 |
 | image | 否 | 参考图路径或 URL；支持单张，也支持通过重复 `--image` 或逗号分隔传入多张 |
-| size | 否 | 输出图像尺寸，默认 `2K`，支持 `2K` / `3K` / `4K` |
+| size | 否 | 输出图像尺寸，默认 `2K`，支持 `1K` / `1.5K` / `2K`（Seedream 5.0 pro/flash） |
 
 ## 输出要求
 每次生成完成后必须同时返回：
@@ -79,7 +81,7 @@ description: 生成图像、图像风格转换、多图融合的专业技能，�
 > - 本地保存路径：`outputs/dream_1720000000001.jpg`
 
 ### 示例3：多张图像合成一张图像
-**用户输入**：把第一张图里的女孩、第二张图里的红色风衣、第三张图里的雪山背景融合成一张电影感海报，尺寸 4K
+**用户输入**：把第一张图里的女孩、第二张图里的红色风衣、第三张图里的雪山背景融合成一张电影感海报，尺寸 2K
 **执行命令**：
 ```bash
 .venv/bin/python [YOUR_SKILLS_DIR]/image-generator/scripts/generator.py \
@@ -87,10 +89,10 @@ description: 生成图像、图像风格转换、多图融合的专业技能，�
   --image "/path/girl.jpg" \
   --image "/path/red-coat.jpg" \
   --image "/path/snow-mountain.jpg" \
-  --size "4K"
+  --size "2K"
 ```
 **输出**：
-> 已完成多图融合，生成的 4K 海报图像：
+> 已完成多图融合，生成的 2K 海报图像：
 > - 预览链接：![多图融合海报](<预览链接>)
 > - 本地保存路径：`outputs/dream_1720000000002.jpg`
 
@@ -246,7 +248,7 @@ Real-ESRGAN 的 CoreML 卷积网络逐块超分，几何身份逐像素保持：
 ```bash
 # 高清修复 + 轻度自然美颜（默认）：收敛毛孔、淡化痘印斑点、均匀肤色，但保留真实纹理
 .venv/bin/python skills/image-generator/scripts/portrait_polish.py \
-  --image outputs/.../photo.jpg --mode beautify --size 4K
+  --image outputs/.../photo.jpg --mode beautify --size 2K
 
 # 只去模糊、不改肤质
 ... portrait_polish.py --image ... --mode restore
@@ -267,5 +269,53 @@ Real-ESRGAN 的 CoreML 卷积网络逐块超分，几何身份逐像素保持：
   保证任何情况下都零裁剪、无黑边。
 
 产物：`<out-dir>/<名>_自然精修_原尺寸.jpg`（可直接替换原图）、
-`<名>_自然精修_4K.jpg`、`_对比_*.jpg`。交付前必须目检对比图：
+`<名>_自然精修_2K.jpg`、`_对比_*.jpg`。交付前必须目检对比图：
 只允许"更清晰 + 肤质更细腻"，身份、表情、构图有任何变化就重跑。
+
+## 图层拆分：layer_decompose.py（Seedream 5.0 pro/flash 专属）
+
+用户要把一张图里的主体/背景/文字/装饰元素**分离成可独立编辑的图层**时（如"把海报里的
+主体抠出来""拆图层方便改稿"），用 `scripts/layer_decompose.py`：
+
+```bash
+# 自动全拆（模型自动识别主要元素）
+.venv/bin/python skills/image-generator/scripts/layer_decompose.py --image outputs/.../poster.png
+
+# 指定拆哪些元素
+.venv/bin/python skills/image-generator/scripts/layer_decompose.py \
+  --image outputs/.../poster.png --prompt "拆出主体、文字和背景" \
+  --out-dir outputs/.../layers
+```
+
+输出：`z0_底图.{jpeg|png}` + `z1..z16_<名称>.png`（带透明通道）+ `manifest.json`
+（含每层 z_index、bounding_box、name、description）。底图是完整合成图，
+其余图层是抠好的透明 PNG，可在设计工具里直接拖拽/缩放/替换/调色。
+`layer_decomposition` 模式仅支持传入 1 张图片。
+
+## 交互编辑：interactive_edit.py（Seedream 5.0 pro/flash 专属）
+
+用户要**精准局部改图**（"把背景草地换成雪地""给人物加个帽子""把左边物品换成另一个"）
+时，用 `scripts/interactive_edit.py`，支持点选/框选坐标定位与自然语言标记：
+
+```bash
+# 框选区域替换（像素坐标，脚本自动归一化到 0-999）
+.venv/bin/python skills/image-generator/scripts/interactive_edit.py \
+  --image outputs/.../ref.png --bbox 120 180 640 760 --action "区域替换成花园"
+
+# 点选位置替换
+.venv/bin/python skills/image-generator/scripts/interactive_edit.py \
+  --image outputs/.../ref.png --point 520 460 --action "位置换成皇冠"
+
+# 任意标记：给一张已画草图/圈选的图，用自然语言描述
+.venv/bin/python skills/image-generator/scripts/interactive_edit.py \
+  --image outputs/.../marked.png --prompt "在左下角标记区域添加一叠杂志，移除草图线条"
+
+# 跨图编辑（高级，坐标标签需自行归一化到 0-999）
+.venv/bin/python skills/image-generator/scripts/interactive_edit.py \
+  --image a.png --image b.png \
+  --prompt "将图1<bbox>179 283 796 986</bbox>的主体放到图2<bbox>118 331 933 871</bbox>位置"
+```
+
+坐标归一化：`x = round(x_px / width * 1000)`，范围 0-999（左上角 0,0，右下角 999,999）。
+本地图片自动读尺寸归一化；URL 图片用 `--width/--height` 指定原图宽高。
+多主体场景建议在指令里补一句目标对象（如"左侧的人"），并把不想改的对象框选后注明"保持不变"。

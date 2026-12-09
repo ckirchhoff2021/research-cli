@@ -123,7 +123,7 @@ def main():
         default=None,
         help="reference image for image generation; repeatable or comma-separated for multiple images",
     )
-    parser.add_argument("--size", type=str, default="2K", choices=["2K", "3K", "4K"], help="size of the image")
+    parser.add_argument("--size", type=str, default="2K", choices=["1K", "1.5K", "2K"], help="size of the image (Seedream 5.0 pro/flash 支持 1K/1.5K/2K)")
     
     args = parser.parse_args()
 

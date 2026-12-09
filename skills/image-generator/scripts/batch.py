@@ -190,7 +190,8 @@ def parse_args() -> argparse.Namespace:
                         help="预设名（如 aging-pixar）或预设 JSON 路径；预设自带风格目录与提示词模板")
     parser.add_argument("--prompt-template", default=DEFAULT_PROMPT_TEMPLATE,
                         help="提示词模板，占位符 {style_name} 与 {transform}")
-    parser.add_argument("--size", default="2K", help="生成尺寸，默认 2K")
+    parser.add_argument("--size", default="2K", choices=["1K", "1.5K", "2K"],
+                        help="生成尺寸，默认 2K（Seedream 5.0 pro/flash 支持 1K/1.5K/2K）")
     parser.add_argument("--long-edge", type=int, default=1536,
                         help="参考图长边缩放，0 表示不缩放，默认 1536")
     parser.add_argument("--ext", default="jpg,jpeg,png,webp", help="接受的扩展名，逗号分隔")

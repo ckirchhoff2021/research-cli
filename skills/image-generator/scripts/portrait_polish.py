@@ -6,11 +6,11 @@
   2. 按模式（restore/beautify）调用 Seedream 图生图，提示词带「构图锁定」；
   3. 量化构图偏差（人物缩放 scale + 双眼中心位移 dx/dy），不合格带纠正指令重跑；
   4. 用相似变换把最佳成图对齐到原图双眼坐标（任意分辨率下取景与原片完全一致）；
-  5. 同时导出原尺寸版与高清版（默认 4K），并生成左右对比图供目检。
+  5. 同时导出原尺寸版与高清版（默认 2K），并生成左右对比图供目检。
 
 示例：
   .venv/bin/python skills/image-generator/scripts/portrait_polish.py \
-    --image outputs/.../photo.jpg --mode beautify --size 4K
+    --image outputs/.../photo.jpg --mode beautify --size 2K
 """
 from __future__ import annotations
 
@@ -37,8 +37,8 @@ from generator import ImageGenerator  # noqa: E402
 
 CONFIG_PATH = SKILL_DIR / "presets" / "portrait-polish.json"
 
-# Seedream 尺寸 -> 导出长边（保持原图宽高比）
-SIZE_LONG_EDGE = {"2K": 2464, "3K": 3520, "4K": 4704}
+# Seedream 5.0 pro/flash 仅支持到 2K，导出长边固定按 2K 计算
+SIZE_LONG_EDGE = {"2K": 2464}
 
 
 class FaceEngine:
@@ -306,7 +306,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--image", required=True, type=Path)
     p.add_argument("--out-dir", type=Path, default=None)
     p.add_argument("--mode", choices=["restore", "beautify"], default="beautify")
-    p.add_argument("--size", choices=["2K", "3K", "4K"], default="4K")
+    p.add_argument("--size", choices=["2K"], default="2K",
+                   help="生成尺寸，Seedream 5.0 pro/flash 仅支持到 2K")
     p.add_argument("--max-tries", type=int, default=4)
     p.add_argument("--tolerance", type=float, default=0.03)
     p.add_argument("--pad-scale", type=float, default=3.0,
@@ -374,7 +375,7 @@ def main() -> int:
     native_path = out_dir / f"{stem}_{mode_name}_原尺寸.jpg"
     Image.fromarray(native).save(native_path, quality=95, dpi=(300, 300))
 
-    hd_h = {"2K": 2464, "3K": 3520, "4K": 4704}[args.size]
+    hd_h = SIZE_LONG_EDGE[args.size]
     hd_w = round(hd_h * ow / oh)
     if pure:
         hd = align_warp(engine, orig, cand, orig_eyes, (hd_w, hd_h))[0]

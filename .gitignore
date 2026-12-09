@@ -23,3 +23,5 @@ skills/image-generator/models/coreml/RealESRGAN.mlmodel
 skills/image-generator/models/res10.caffemodel
 skills/image-generator/tools/realesrgan/realesrgan-ncnn-vulkan
 skills/image-generator/tools/realesrgan/models/realesrgan-x4plus.bin
+
+checkpoints
