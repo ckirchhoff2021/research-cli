@@ -140,12 +140,22 @@ async function loadAssets() {
   }
   grid.innerHTML = data.items
     .map((item, idx) => {
-      let thumb = `<div class="doc-thumb"><span class="doc-ext">${item.ext.replace(".", "").toUpperCase()}</span><span>可预览文档</span></div>`;
-      if (item.category === "image") thumb = `<img src="${item.url}" loading="lazy" alt="" />`;
-      else if (item.category === "video") thumb = `<video src="${item.url}" muted preload="metadata"></video>`;
-      else if (item.category === "audio") thumb = `<div class="doc-thumb"><span class="doc-ext">AUDIO</span><span>🎵 音频作品</span></div>`;
+      let thumb = `<div class="doc-thumb"><span class="doc-ext">${item.ext.replace(".", "").toUpperCase()}</span><span>点击预览文档</span></div>`;
+      if (item.category === "image") {
+        thumb = `<img src="${item.url}" loading="lazy" alt="" />`;
+      } else if (item.category === "video") {
+        thumb = `<video class="inline-media" src="${item.url}" controls preload="metadata" playsinline></video>`;
+      } else if (item.category === "audio") {
+        thumb = `<div class="audio-thumb">
+          <div class="audio-head"><span class="doc-ext">AUDIO</span><span class="audio-tag">🎵 直接播放</span></div>
+          <audio class="inline-media" src="${item.url}" controls preload="metadata"></audio>
+        </div>`;
+      }
       return `<div class="asset-card" data-idx="${idx}">
-        <div class="asset-thumb">${thumb}</div>
+        <div class="asset-thumb ${item.category === "audio" ? "is-audio" : ""}">
+          ${thumb}
+          <button class="zoom-btn" data-idx="${idx}" title="放大预览">⤢</button>
+        </div>
         <div class="asset-meta">
           <div class="asset-name" title="${item.rel_path}">${item.name}</div>
           <div class="asset-sub">${item.folder} · ${formatSize(item.size)}</div>
@@ -154,8 +164,40 @@ async function loadAssets() {
     })
     .join("");
 
+  const pauseAllInline = () => {
+    grid.querySelectorAll(".inline-media").forEach((m) => { if (!m.paused) m.pause(); });
+  };
+
+  // 单击音视频控件时卡片内直接播放；双击画面则弹出放大窗口展示
+  grid.querySelectorAll(".inline-media").forEach((media) => {
+    media.addEventListener("click", (e) => e.stopPropagation());
+    media.addEventListener("dblclick", (e) => {
+      e.stopPropagation();
+      const card = media.closest(".asset-card");
+      if (!card) return;
+      pauseAllInline();
+      openAssetModal(data.items[Number(card.dataset.idx)]);
+    });
+    media.addEventListener("play", () => {
+      grid.querySelectorAll(".inline-media").forEach((other) => {
+        if (other !== media && !other.paused) other.pause();
+      });
+    });
+  });
+
+  grid.querySelectorAll(".zoom-btn").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      pauseAllInline();
+      openAssetModal(data.items[Number(btn.dataset.idx)]);
+    });
+  });
+
   grid.querySelectorAll(".asset-card").forEach((card) => {
-    card.onclick = () => openAssetModal(data.items[Number(card.dataset.idx)]);
+    card.onclick = () => {
+      pauseAllInline();
+      openAssetModal(data.items[Number(card.dataset.idx)]);
+    };
   });
 }
 

@@ -51,7 +51,7 @@ const state = {
   voiceOpts: '',
   title: '我的第一期播客',
   hosts: [HOST_A, HOST_B],
-  segments: [{ text: '', voice: HOST_A }],
+  segments: [{ text: '', voice: HOST_A, hostIdx: 0 }],
   params: { speed: 1, volume: 1, pitch: 1 },
   jobs: new Map(),
   pending: new Map(),   // jobId → {type, idx?, voice?}
@@ -234,7 +234,7 @@ function paramHTML(key, label, min, max, step) {
 
 function renderSegList() {
   $('#segList').innerHTML = state.segments.map((s, i) => {
-    const hostIdx = state.hosts.indexOf(s.voice) === 1 ? 1 : 0;
+    const hostIdx = s.hostIdx !== undefined ? s.hostIdx : (state.hosts.indexOf(s.voice) === 1 ? 1 : 0);
     return `
     <div class="seg-card ${hostIdx === 1 ? 'active-speaker' : ''}" id="segCard${i}">
       <div class="seg-top">
@@ -320,11 +320,11 @@ function renderRecent() {
 // ── 创作页事件绑定 ───────────────────────────────────
 function bindCreate() {
   $('#titleInput').addEventListener('input', e => { state.title = e.target.value; });
-  $('#addSegA').addEventListener('click', () => addSeg(state.hosts[0]));
-  $('#addSegB').addEventListener('click', () => addSeg(state.hosts[1]));
+  $('#addSegA').addEventListener('click', () => addSeg(state.hosts[0], 0));
+  $('#addSegB').addEventListener('click', () => addSeg(state.hosts[1], 1));
   $('#loadSample').addEventListener('click', loadSampleScript);
   $('#clearAll').addEventListener('click', () => {
-    state.segments = [{ text: '', voice: state.hosts[0] }];
+    state.segments = [{ text: '', voice: state.hosts[0], hostIdx: 0 }];
     renderSegList();
   });
   $('#genEpisodeBtn').addEventListener('click', generateEpisode);
@@ -347,15 +347,26 @@ function bindCreate() {
         hostSlotHTML(0, 'host-a', '🧔', '主播 A') +
         hostSlotHTML(1, 'host-b', '👩', '主播 B');
     };
-    $('.host-ok', slot).addEventListener('click', () => {
-      state.hosts[hi] = sel.value;
-      rerenderHosts();
+    const applyHostVoice = (newVoice, closePicker = true) => {
+      const oldVoice = state.hosts[hi];
+      state.hosts[hi] = newVoice;
+      let updated = 0;
+      state.segments.forEach(seg => {
+        if (seg.hostIdx === hi || (seg.hostIdx === undefined && seg.voice === oldVoice)) {
+          seg.voice = newVoice;
+          seg.hostIdx = hi;
+          updated++;
+        }
+      });
+      if (closePicker) rerenderHosts();
       renderSegList();
-      toast('已更换主播，新添加的台词会使用该音色', 'ok');
-    });
+      toast(updated > 0 ? `已更换主播音色，并同步更新了 ${updated} 段台词` : '已更换主播音色', 'ok');
+    };
+    sel.addEventListener('change', () => applyHostVoice(sel.value, true));
+    $('.host-ok', slot).addEventListener('click', () => applyHostVoice(sel.value, true));
     $('.host-cancel', slot).addEventListener('click', rerenderHosts);
     sel.addEventListener('keydown', ev => {
-      if (ev.key === 'Enter') $('.host-ok', slot).click();
+      if (ev.key === 'Enter') applyHostVoice(sel.value, true);
     });
   });
 
@@ -395,7 +406,7 @@ async function segCardActions(e) {
   if (act === 'seg-del') {
     state.segments.splice(i, 1);
     if (!state.segments.length)
-      state.segments = [{ text: '', voice: state.hosts[0] }];
+      state.segments = [{ text: '', voice: state.hosts[0], hostIdx: 0 }];
     renderSegList();
   } else if (act === 'seg-up' && i > 0) {
     [state.segments[i - 1], state.segments[i]] = [state.segments[i], state.segments[i - 1]];
@@ -410,8 +421,10 @@ async function segCardActions(e) {
   }
 }
 
-function addSeg(voice) {
-  state.segments.push({ text: '', voice });
+function addSeg(voice, hostIdx) {
+  const seg = { text: '', voice };
+  if (hostIdx !== undefined) seg.hostIdx = hostIdx;
+  state.segments.push(seg);
   renderSegList();
   const cards = $$('.seg-card');
   cards[cards.length - 1]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -459,12 +472,12 @@ function loadSampleScript() {
   const A = state.hosts[0], B = state.hosts[1];
   state.title = 'AI 那些事儿 · 第 1 期';
   state.segments = [
-    { voice: A, text: '大家好，欢迎收听《AI 那些事儿》，我是主播。每周和你聊一个和人工智能有关的有趣话题。' },
-    { voice: B, text: '大家好呀，我是今天的嘉宾。最近有个词特别火，叫 AI Agent，也就是智能代理。它到底是什么呢？' },
-    { voice: A, text: '简单来说，它是一个能听懂你的要求、自己动手完成任务的 AI。你只需要说一句话，它就能帮你查资料、写文档、剪视频，甚至安排好一天的日程。' },
-    { voice: B, text: '听起来就像有了一个不知疲倦的助理。那普通人现在能用起来吗？' },
-    { voice: A, text: '当然可以。现在的工具已经越来越简单，打开网页、选一个喜欢的声音，就能做出属于你自己的播客节目。' },
-    { voice: B, text: '没错，就像我们现在这期节目一样。好了，今天就聊到这里，我们下期再见！' },
+    { hostIdx: 0, voice: A, text: '大家好，欢迎收听《AI 那些事儿》，我是主播。每周和你聊一个和人工智能有关的有趣话题。' },
+    { hostIdx: 1, voice: B, text: '大家好呀，我是今天的嘉宾。最近有个词特别火，叫 AI Agent，也就是智能代理。它到底是什么呢？' },
+    { hostIdx: 0, voice: A, text: '简单来说，它是一个能听懂你的要求、自己动手完成任务的 AI。你只需要说一句话，它就能帮你查资料、写文档、剪视频，甚至安排好一天的日程。' },
+    { hostIdx: 1, voice: B, text: '听起来就像有了一个不知疲倦的助理。那普通人现在能用起来吗？' },
+    { hostIdx: 0, voice: A, text: '当然可以。现在的工具已经越来越简单，打开网页、选一个喜欢的声音，就能做出属于你自己的播客节目。' },
+    { hostIdx: 1, voice: B, text: '没错，就像我们现在这期节目一样。好了，今天就聊到这里，我们下期再见！' },
   ];
   renderSegList();
   const ti = $('#titleInput');
@@ -553,6 +566,7 @@ function applyAIScript(r) {
   state.title = r.title || state.title;
   state.segments = r.segments.map(s => ({
     text: s.text,
+    hostIdx: s.speaker === 'B' ? 1 : 0,
     voice: voiceOf(s.speaker),
   }));
   state.lastEpisode = null;
