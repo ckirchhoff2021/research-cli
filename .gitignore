@@ -25,3 +25,4 @@ skills/image-generator/tools/realesrgan/realesrgan-ncnn-vulkan
 skills/image-generator/tools/realesrgan/models/realesrgan-x4plus.bin
 
 checkpoints
+web/media_lab/Media Lab.app

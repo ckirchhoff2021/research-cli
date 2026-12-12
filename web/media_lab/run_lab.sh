@@ -23,6 +23,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 cleanup_stale() {
+  pkill -f "Media Lab\.app/Contents/MacOS/Media Lab" 2>/dev/null || true
   pkill -f "web\.media_lab\.desktop" 2>/dev/null || true
   pkill -f "web\.media_lab\.app:app" 2>/dev/null || true
   pkill -f "servers\.main" 2>/dev/null || true
@@ -37,7 +38,12 @@ fi
 
 if [[ "$MODE" == "desktop" ]]; then
   echo "✦ 启动 Media Lab 桌面工作台..."
-  exec .venv/bin/python -m web.media_lab.desktop --port "${PORT}"
+  APP_BIN="web/media_lab/Media Lab.app/Contents/MacOS/Media Lab"
+  if [[ -x "$APP_BIN" ]]; then
+    exec "$APP_BIN" --port "${PORT}"
+  else
+    exec .venv/bin/python -m web.media_lab.desktop --port "${PORT}"
+  fi
 else
   echo "✦ Media Lab → http://127.0.0.1:${PORT}"
   exec .venv/bin/python -m uvicorn web.media_lab.app:app --host 127.0.0.1 --port "${PORT}"

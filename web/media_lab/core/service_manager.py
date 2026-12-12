@@ -88,8 +88,10 @@ class TimesFMServiceManager:
             os.environ["TIMESFM_MODEL"] = chosen
             self._logs.clear()
 
+            venv_py = REPO_ROOT / ".venv" / "bin" / "python"
+            py_exe = str(venv_py) if venv_py.exists() else sys.executable
             cmd = [
-                sys.executable,
+                py_exe,
                 "-m",
                 "servers.main",
                 "--models",

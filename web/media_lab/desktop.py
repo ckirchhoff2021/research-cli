@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import os
+from pathlib import Path
 import signal
 import socket
 import threading
@@ -18,6 +19,28 @@ import webbrowser
 import uvicorn
 
 from web.media_lab.core.service_manager import timesfm_manager
+
+ICON_PNG = Path(__file__).resolve().parent / "static" / "icon.png"
+
+
+def _apply_macos_branding() -> None:
+    """设置 macOS 菜单栏应用名与 Dock 图标为 Media Lab。"""
+    try:
+        from AppKit import NSApplication, NSImage  # type: ignore
+        from Foundation import NSBundle  # type: ignore
+
+        bundle = NSBundle.mainBundle()
+        if bundle:
+            info = bundle.localizedInfoDictionary() or bundle.infoDictionary()
+            if info is not None:
+                info["CFBundleName"] = "Media Lab"
+                info["CFBundleDisplayName"] = "Media Lab"
+        if ICON_PNG.exists():
+            img = NSImage.alloc().initWithContentsOfFile_(str(ICON_PNG))
+            if img is not None:
+                NSApplication.sharedApplication().setApplicationIconImage_(img)
+    except Exception:
+        pass
 
 
 def _find_free_port(preferred: int = 8888) -> int:
@@ -95,6 +118,7 @@ def main() -> None:
     try:
         import webview  # type: ignore
 
+        _apply_macos_branding()
         webview.create_window(
             "Media Lab · 本地多媒体与智能实验室",
             url,
