@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TimesFM Studio · 时序预测工作台</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 独立运行模式精简顶栏（嵌入 Media Lab 时自动隐藏，避免双重顶栏） -->
+  <header class="standalone-bar" id="standaloneBar">
+    <div class="sb-brand">
+      <span class="sb-logo">📈</span>
+      <div>
+        <div class="sb-title">TimesFM Studio</div>
+        <div class="sb-sub">零训练时序预测 · 回测评估 · 置信区间</div>
+      </div>
+    </div>
+    <div class="status-pill loading" id="statusPill">
+      <span class="dot"></span><span id="statusTxt">检测 TimesFM…</span>
+    </div>
+  </header>
+
+  <div class="workbench">
+    <!-- ══════ 左侧控制面板 ══════ -->
+    <aside class="control-pane">
+      <!-- 1. 数据来源 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h3>1. 数据来源</h3>
+          <span class="muted" id="listSummary">0 条序列</span>
+        </div>
+
+        <div class="src-tabs" id="srcTabs">
+          <button class="active" data-src="sample">🧪 样例</button>
+          <button data-src="csv">📁 CSV</button>
+          <button data-src="ai">✨ AI 生成</button>
+          <button data-src="formula">🧮 公式</button>
+        </div>
+
+        <!-- 样例 -->
+        <div class="src-pane show" id="src-sample">
+          <div class="sample-list" id="sampleGrid"></div>
+        </div>
+
+        <!-- CSV 拖拽上传 + 粘贴 -->
+        <div class="src-pane" id="src-csv">
+          <div class="dropzone" id="csvDropzone">
+            <div class="dz-icon">📄</div>
+            <div class="dz-text">拖拽 CSV / TSV 文件到这里，或点击选择</div>
+            <input type="file" id="csvFile" accept=".csv,.tsv,.txt" hidden />
+          </div>
+          <label class="fld" style="margin-top:10px">或直接粘贴表格（第一列可选日期）</label>
+          <textarea class="inp" id="csvText" rows="4" spellcheck="false"
+            placeholder="date,商品A,商品B&#10;2024-01-01,120,88&#10;2024-01-02,135,91"></textarea>
+          <button class="btn sm primary full" id="csvParse" style="margin-top:8px">📥 解析并加入序列</button>
+        </div>
+
+        <!-- AI 生成 -->
+        <div class="src-pane" id="src-ai">
+          <label class="fld">用一句话描述你想要的时间序列</label>
+          <textarea class="inp" id="aiPrompt" rows="3" placeholder="例如：有上升趋势、7天周期、周末销量更高的日销售额"></textarea>
+          <div id="aiChips" class="chip-wrap"></div>
+          <button class="btn sm primary full" id="aiGen" style="margin-top:10px">✨ AI 设计并生成序列</button>
+          <div id="aiNote"></div>
+        </div>
+
+        <!-- 公式 -->
+        <div class="src-pane" id="src-formula">
+          <div class="row-2">
+            <div>
+              <label class="fld">序列名</label>
+              <input class="inp" id="fName" value="自定义序列" />
+            </div>
+            <div>
+              <label class="fld">点数 / 频率</label>
+              <div class="inline-pair">
+                <input class="inp" id="fLength" type="number" value="150" min="10" max="2000" />
+                <select class="inp" id="fFreq">
+                  <option value="h">小时</option>
+                  <option value="D" selected>日</option>
+                  <option value="W">周</option>
+                  <option value="M">月</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <label class="fld">公式（变量 t = 0,1,2…）</label>
+          <input class="inp mono" id="fFormula" value="100 + 0.3*t + season(7, 12) + noise(4)" spellcheck="false" />
+          <div class="tokens">
+            <button data-ins="season(7,12)">season</button>
+            <button data-ins="noise(3)">noise</button>
+            <button data-ins="sin(2*pi*t/12)">sin</button>
+            <button data-ins="exp(t/100)">exp</button>
+            <button data-ins="(t&gt;=80)*20">阶跃</button>
+          </div>
+          <div class="row-2" style="margin-top:6px">
+            <div>
+              <label class="fld">起始日期</label>
+              <input class="inp" id="fStart" type="date" value="2024-01-01" />
+            </div>
+            <div>
+              <label class="fld">随机种子</label>
+              <input class="inp" id="fSeed" type="number" value="42" />
+            </div>
+          </div>
+          <button class="btn sm primary full" id="fApply" style="margin-top:10px">➕ 生成并加入序列</button>
+        </div>
+      </section>
+
+      <!-- 2. 已加载序列 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h3>2. 已加载序列</h3>
+          <button class="link-btn danger-txt" id="clearAllBtn">清空</button>
+        </div>
+        <div id="seriesList" class="series-list"></div>
+      </section>
+
+      <!-- 3. 预测参数与执行 -->
+      <section class="panel">
+        <div class="panel-head">
+          <h3>3. 预测配置</h3>
+        </div>
+
+        <label class="fld">评估模式</label>
+        <div class="seg" id="modeSeg">
+          <button class="active" data-mode="holdout">🎯 预留回测</button>
+          <button data-mode="none">🌤 纯预测</button>
+          <button data-mode="external">📋 外部真值</button>
+        </div>
+
+        <div id="pgHoldout" style="margin-top:10px">
+          <div class="fld-row">
+            <label class="fld" style="margin:0">预留真值步长</label>
+            <div class="quick-steps" data-target="pHoldout">
+              <button data-v="7">7</button>
+              <button data-v="14" class="active">14</button>
+              <button data-v="30">30</button>
+              <button data-v="60">60</button>
+            </div>
+          </div>
+          <input class="inp" id="pHoldout" type="number" value="14" min="1" max="512" />
+        </div>
+
+        <div id="pgHorizon" class="hidden" style="margin-top:10px">
+          <div class="fld-row">
+            <label class="fld" style="margin:0">向后预测步长</label>
+            <div class="quick-steps" data-target="pHorizon">
+              <button data-v="7">7</button>
+              <button data-v="14" class="active">14</button>
+              <button data-v="30">30</button>
+              <button data-v="90">90</button>
+            </div>
+          </div>
+          <input class="inp" id="pHorizon" type="number" value="14" min="1" max="1024" />
+        </div>
+
+        <div id="externalBox" class="hidden" style="margin-top:10px">
+          <label class="fld">外部真值（JSON 数组或粘贴数字列）</label>
+          <textarea class="inp" id="externalTruth" rows="3" spellcheck="false"
+            placeholder="例如：[120.5, 123.1, 118.4, ...]"></textarea>
+        </div>
+
+        <details class="adv-box">
+          <summary>高级选项（置信带 / 截断 / 季节基线）</summary>
+          <div class="adv-body">
+            <label class="fld">分位数置信带</label>
+            <select class="inp" id="pQuant">
+              <option value="1" selected>P10–P90 + P20–P80 双层置信带</option>
+              <option value="0">不返回分位数（更快）</option>
+            </select>
+            <div class="row-2" style="margin-top:6px">
+              <div>
+                <label class="fld">上下文截断 (0=全部)</label>
+                <input class="inp" id="pCtx" type="number" value="0" min="0" />
+              </div>
+              <div>
+                <label class="fld">季节基线周期 (0=关)</label>
+                <input class="inp" id="pPeriod" type="number" value="7" min="0" />
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <div id="offlineWarn" class="offline-warn hidden">
+          ⚠️ TimesFM 本地推理服务未启动，请点击顶部「▶ 启动本地服务」后再预测。
+        </div>
+
+        <button class="btn run-btn full" id="runBtn">🚀 开始预测</button>
+      </section>
+    </aside>
+
+    <!-- ══════ 右侧主画布与评估区 ══════ -->
+    <main class="canvas-pane">
+      <!-- 顶部工具栏：序列切换 + 快捷操作 -->
+      <div class="canvas-toolbar">
+        <div class="series-tabs" id="resTabs"></div>
+        <div class="toolbar-right">
+          <span class="elapsed-badge" id="elapsedTxt">预览模式 · 调整参数后点击左侧开始预测</span>
+          <button class="btn sm hidden" id="btnZoomForecast">🔍 聚焦预测段</button>
+          <button class="btn sm hidden" id="btnResetZoom">↺ 重置视图</button>
+          <button class="btn sm hidden" id="expCsv">⬇️ 导出 CSV</button>
+          <button class="btn sm hidden" id="expMetrics">⬇️ 指标表</button>
+          <button class="btn sm hidden" id="expPng">📷 PNG</button>
+        </div>
+      </div>
+
+      <!-- KPI 指标条 -->
+      <div id="metricArea"></div>
+
+      <!-- 主交互式图表 -->
+      <div class="chart-card">
+        <div id="mainChart"></div>
+      </div>
+
+      <!-- 多序列横向对比表 & 迷你总览 -->
+      <div id="miniWrap"></div>
+    </main>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="vendor/plotly.min.js"></script>
+  <script src="vendor/math.min.js"></script>
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

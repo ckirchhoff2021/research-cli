@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Picture Book Studio · 绘本创作工坊</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="layout">
+    <!-- 左侧绘本库 + 任务监视 -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="logo-box">📖</div>
+        <div>
+          <h1>Picture Book Studio</h1>
+          <p>故事分页 · 角色锁定 · 翻页成书</p>
+        </div>
+      </div>
+
+      <button id="btn-new-book" class="btn primary full">✨ 新建绘本</button>
+
+      <div class="section-label">我的绘本库</div>
+      <div id="book-list" class="book-list"></div>
+
+      <div id="job-panel" class="job-panel hidden">
+        <div class="job-head">
+          <span class="job-title" id="job-title">任务进行中…</span>
+          <button id="btn-toggle-log" class="link-btn">展开日志</button>
+        </div>
+        <div class="progress-bar"><div id="job-progress" class="progress-fill"></div></div>
+        <div id="job-log" class="job-log"></div>
+      </div>
+    </aside>
+
+    <!-- 右侧主工作区 -->
+    <main class="main">
+      <!-- 欢迎与灵感起点 -->
+      <div id="empty-state" class="empty-state">
+        <div class="hero">
+          <div class="hero-badge">AI 绘本创作工坊</div>
+          <h2>从一句话灵感，到一本角色统一的可翻页精装绘本</h2>
+          <p>支持故事绘本、知识科普绘本与 Drama 短剧剧本改编；自动完成分页撰稿、角色定妆照锁定防漂移、逐页带反馈重绘与历史版本对比。</p>
+          <div class="hero-actions">
+            <button id="btn-empty-new" class="btn primary lg">✨ 开始策划新绘本</button>
+          </div>
+          <div class="tpl-title">或者点击下方灵感模板直接开写：</div>
+          <div id="hero-templates" class="tpl-grid"></div>
+        </div>
+      </div>
+
+      <!-- 打开绘本后的 4 步工作台 -->
+      <div id="workspace" class="workspace hidden">
+        <header class="topbar">
+          <div>
+            <div class="title-row">
+              <h2 id="book-title">绘本标题</h2>
+              <span id="book-badge" class="pill-badge"></span>
+            </div>
+            <p id="book-meta" class="muted"></p>
+          </div>
+          <div class="actions">
+            <button id="btn-save" class="btn">💾 保存</button>
+            <button id="btn-gen-all" class="btn primary">🎨 一键绘制缺失页</button>
+            <button id="btn-export" class="btn">📦 导出 MD / HTML</button>
+            <button id="btn-delete-book" class="btn danger" title="删除当前绘本">🗑</button>
+          </div>
+        </header>
+
+        <!-- 4 步流程标签 -->
+        <nav class="step-tabs">
+          <button class="step-tab active" data-step="pages">1. 逐页绘制与精修</button>
+          <button class="step-tab" data-step="characters">2. 角色定妆与画风锁定</button>
+          <button class="step-tab" data-step="outline">3. 大纲与页面管理</button>
+          <button class="step-tab" data-step="reader">4. 翻页阅读与导出</button>
+        </nav>
+
+        <!-- Tab 1: 逐页绘制与精修 -->
+        <section id="step-pages" class="step-view">
+          <div class="view-bar">
+            <span class="muted">每页支持 AI 文案润色、带自然语言反馈重绘，以及点击下方历史缩略图随时回退版本</span>
+            <button id="btn-add-page-quick" class="btn sm">+ 新增一页</button>
+          </div>
+          <div id="pages-grid" class="pages-grid"></div>
+        </section>
+
+        <!-- Tab 2: 角色定妆与画风锁定 -->
+        <section id="step-characters" class="step-view hidden">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>全局画风锁定（Style Lock）</h3>
+              <span class="muted">作用于全书角色定妆与每一页插图</span>
+            </div>
+            <div id="ws-style-swatches" class="swatch-row"></div>
+            <textarea id="style-prompt" rows="2" style="margin-top:10px;"></textarea>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3>角色定妆参考图（防漂移）</h3>
+              <div class="actions">
+                <label class="btn sm upload-btn">
+                  📤 上传本地参考图
+                  <input id="ref-upload-input" type="file" accept="image/*" hidden />
+                </label>
+                <button id="btn-add-char" class="btn sm primary">+ 添加角色</button>
+              </div>
+            </div>
+            <div id="characters-grid" class="characters-grid"></div>
+          </div>
+        </section>
+
+        <!-- Tab 3: 大纲与页面管理 -->
+        <section id="step-outline" class="step-view hidden">
+          <div class="panel">
+            <h3>基本信息</h3>
+            <div class="form-grid">
+              <div>
+                <label class="field-label">绘本书名</label>
+                <input id="edit-title" type="text" />
+              </div>
+              <div>
+                <label class="field-label">目标读者</label>
+                <input id="edit-audience" type="text" />
+              </div>
+            </div>
+            <label class="field-label" style="margin-top:10px;">一句话梗概</label>
+            <textarea id="edit-summary" rows="2"></textarea>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>页面排序与增删</h3>
+              <button id="btn-add-page" class="btn sm primary">+ 插入新页</button>
+            </div>
+            <div id="outline-list" class="outline-list"></div>
+          </div>
+        </section>
+
+        <!-- Tab 4: 沉浸翻页阅读与导出 -->
+        <section id="step-reader" class="step-view hidden">
+          <div class="reader-wrap">
+            <div class="reader-spread">
+              <div class="reader-art">
+                <img id="reader-img" alt="绘本插图" />
+                <div id="reader-placeholder" class="muted hidden">本页尚未生成插图</div>
+              </div>
+              <div class="reader-copy">
+                <div id="reader-tag" class="reader-tag"></div>
+                <p id="reader-narration"></p>
+                <div id="reader-tip" class="reader-tip hidden"></div>
+              </div>
+            </div>
+            <div class="reader-controls">
+              <button id="reader-prev" class="btn">← 上一页</button>
+              <span id="reader-counter" class="muted">1 / 1</span>
+              <button id="reader-next" class="btn">下一页 →</button>
+            </div>
+            <div id="reader-thumbs" class="reader-thumbs"></div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- 新建绘本弹窗 -->
+  <div id="modal-new" class="modal hidden">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <h3>✨ 策划新绘本</h3>
+        <button class="icon-btn" data-close="modal-new">✕</button>
+      </div>
+
+      <div class="mode-tabs">
+        <button class="mode-tab active" data-mode="story">🧚 故事绘本</button>
+        <button class="mode-tab" data-mode="knowledge">📚 知识科普绘本</button>
+        <button class="mode-tab" data-mode="drama">🎬 导入 Drama 剧本</button>
+      </div>
+
+      <div id="drama-import-bar" class="drama-bar hidden">
+        <select id="drama-select"><option value="">选择一个已有短剧项目…</option></select>
+        <button id="btn-import-drama" class="btn sm primary">导入剧本内容</button>
+      </div>
+
+      <div class="form">
+        <div class="row-2">
+          <div>
+            <label>书名（留空由 AI 拟定）</label>
+            <input id="new-title" type="text" placeholder="例如：追星星的小狐狸" />
+          </div>
+          <div>
+            <label>目标读者</label>
+            <select id="new-audience">
+              <option value="儿童（4-8岁）">儿童（4-8岁）</option>
+              <option value="低幼启蒙（2-4岁）">低幼启蒙（2-4岁）</option>
+              <option value="全年龄治愈">全年龄治愈</option>
+              <option value="青少年与成人">青少年与成人</option>
+            </select>
+          </div>
+        </div>
+
+        <label>故事创意 / 科普主题 / 剧本素材 *</label>
+        <textarea id="new-idea" rows="4" placeholder="输入一句话灵感、睡前故事、科普主题或完整剧本…"></textarea>
+
+        <div class="row-2">
+          <div>
+            <label>画幅比例</label>
+            <select id="new-aspect"></select>
+          </div>
+          <div>
+            <label>正文页数（不含封面，3~16 页）</label>
+            <input id="new-pages" type="number" min="3" max="16" value="8" />
+          </div>
+        </div>
+
+        <label>选择绘本画风（共 8 种预设）</label>
+        <div id="new-style-grid" class="style-grid"></div>
+      </div>
+
+      <div class="modal-foot">
+        <button class="btn" data-close="modal-new">取消</button>
+        <button id="btn-confirm-new" class="btn primary">✨ 开始 AI 策划分页</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

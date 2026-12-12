@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Media Lab · 本地多媒体与智能实验室</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 左侧主导航 -->
+    <aside class="nav-rail">
+      <div class="lab-brand">
+        <div class="lab-logo">✦</div>
+        <div>
+          <div class="lab-name">Media Lab</div>
+          <div class="lab-sub">Local AI Studio</div>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <div class="nav-group-label">创作工坊</div>
+        <button class="nav-item active" data-tab="image">
+          <span class="nav-icon">🎨</span>
+          <span class="nav-text">图像工坊</span>
+        </button>
+        <button class="nav-item" data-tab="picturebook">
+          <span class="nav-icon">📖</span>
+          <span class="nav-text">绘本工坊</span>
+        </button>
+        <button class="nav-item" data-tab="drama">
+          <span class="nav-icon">🎬</span>
+          <span class="nav-text">短剧工坊</span>
+        </button>
+        <button class="nav-item" data-tab="podcast">
+          <span class="nav-icon">🎙</span>
+          <span class="nav-text">播客工坊</span>
+        </button>
+
+        <div class="nav-group-label">本地智能</div>
+        <button class="nav-item" data-tab="timeseries">
+          <span class="nav-icon">📈</span>
+          <span class="nav-text">时序预测</span>
+          <span id="ts-dot" class="status-dot stopped" title="TimesFM 本地服务状态"></span>
+        </button>
+
+        <div class="nav-group-label">资产与系统</div>
+        <button class="nav-item" data-tab="gallery">
+          <span class="nav-icon">🗂</span>
+          <span class="nav-text">作品资产库</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-icon">⚙️</span>
+          <span class="nav-text">系统设置</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div id="ffmpeg-pill" class="mini-pill">FFmpeg 检查中…</div>
+      </div>
+    </aside>
+
+    <!-- 右侧主内容区 -->
+    <section class="stage-wrap">
+      <!-- 顶部轻量状态栏（仅在需要时显示上下文工具，如 TimesFM 服务控制） -->
+      <div id="ts-banner" class="service-banner hidden">
+        <div class="banner-left">
+          <span id="ts-banner-dot" class="status-dot stopped"></span>
+          <span id="ts-banner-text">TimesFM 本地推理服务未启动</span>
+        </div>
+        <div class="banner-actions">
+          <select id="ts-model-select" class="compact-select">
+            <option value="timesfm3-mlx">timesfm3-mlx (Apple GPU)</option>
+            <option value="timesfm3">timesfm3 (PyTorch CPU)</option>
+            <option value="tsfm25">tsfm25 (200M)</option>
+            <option value="chronos2">chronos2 (120M)</option>
+          </select>
+          <button id="btn-ts-start" class="btn sm primary">▶ 启动本地服务</button>
+          <button id="btn-ts-stop" class="btn sm hidden">■ 停止</button>
+        </div>
+      </div>
+
+      <!-- 各个 Studio 的保活 iframe 容器 -->
+      <div id="studio-frames" class="studio-frames"></div>
+
+      <!-- 内置：统一作品资产库视图 -->
+      <div id="view-gallery" class="native-view hidden">
+        <header class="view-header">
+          <div>
+            <h2>🗂 作品资产库（outputs/）</h2>
+            <p class="muted">统一浏览全工坊生成物，支持跨工坊一键转发素材与本地 Finder 定位</p>
+          </div>
+          <div class="toolbar">
+            <input id="asset-search" type="text" placeholder="搜索文件名或目录…" />
+            <select id="asset-folder"><option value="all">全部目录</option></select>
+            <button id="btn-refresh-assets" class="btn">🔄 刷新</button>
+          </div>
+        </header>
+        <div id="asset-tabs" class="filter-pills"></div>
+        <div id="asset-grid" class="asset-grid"></div>
+      </div>
+
+      <!-- 内置：系统设置与本地服务控制台 -->
+      <div id="view-settings" class="native-view hidden">
+        <header class="view-header">
+          <div>
+            <h2>⚙️ 系统设置与本地引擎</h2>
+            <p class="muted">可视化管理项目 .env 配置、查看本地硬件与 FFmpeg 运行时状态</p>
+          </div>
+          <button id="btn-save-config" class="btn primary">💾 保存配置</button>
+        </header>
+
+        <div class="settings-grid">
+          <div class="card">
+            <h3>运行环境与本地服务</h3>
+            <div id="env-summary" class="env-summary"></div>
+            <div class="log-box-head">
+              <span>TimesFM 本地推理日志</span>
+              <button id="btn-refresh-ts-log" class="btn sm">刷新日志</button>
+            </div>
+            <pre id="ts-logs" class="log-box">暂无日志</pre>
+          </div>
+          <div id="config-groups" class="config-groups"></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 资产预览弹窗 -->
+  <div id="asset-modal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="modal-asset-name">预览</h3>
+        <button id="btn-close-asset" class="icon-btn">✕</button>
+      </div>
+      <div id="modal-asset-body" class="modal-body"></div>
+      <div id="modal-asset-actions" class="modal-foot"></div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="shell.js"></script>
+</body>
+</html>
