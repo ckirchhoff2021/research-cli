@@ -324,6 +324,17 @@ async function init() {
     refreshTimesFMStatus();
   };
 
+  $("btn-shutdown-lab").onclick = async () => {
+    if (!confirm("确定关闭 Media Lab 并回收全部后台服务（含 TimesFM）吗？")) return;
+    try {
+      await api("/api/shutdown", { method: "POST" });
+      toast("服务已关闭，可以关闭当前标签页");
+      setTimeout(() => window.close(), 500);
+    } catch (e) {
+      toast("服务已关闭");
+    }
+  };
+
   try {
     const h = await api("/api/health");
     $("ffmpeg-pill").textContent = h.ffmpeg?.available

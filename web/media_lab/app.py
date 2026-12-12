@@ -187,6 +187,26 @@ def health():
     }
 
 
+@app.post("/api/shutdown")
+async def api_shutdown():
+    """从界面一键彻底关闭 Media Lab 主网关与托管的 TimesFM 子进程。"""
+    import os
+    import threading
+
+    def _exit_later() -> None:
+        import time
+
+        time.sleep(0.35)
+        try:
+            timesfm_manager.stop()
+        except Exception:
+            pass
+        os._exit(0)
+
+    threading.Thread(target=_exit_later, daemon=True).start()
+    return {"ok": True, "message": "正在关闭 Media Lab 并回收全部后台资源…"}
+
+
 # ── 配置中心 (.env) ─────────────────────────────────────────
 @app.get("/api/config")
 def api_get_config():

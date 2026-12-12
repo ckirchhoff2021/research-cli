@@ -1,19 +1,15 @@
-"""Media Lab 桌面化启动器（含进程彻底回收机制）。
+"""Media Lab 桌面化启动器（含进程彻底回收机制，不干扰系统 Chrome 配置）。
 
-启动本地 FastAPI 统一网关并在独立桌面窗口中打开：
-- 优先使用 pywebview (macOS 原生 WKWebView)
-- 若未安装 pywebview，使用带独立 --user-data-dir 的 Chrome/Edge --app 窗口，
-  精准监听窗口关闭事件，关闭窗口即彻底回收 uvicorn 与 TimesFM 子进程，不留僵尸进程。
+- 若已安装 pywebview：使用 macOS 原生 WKWebView 独立窗口（与 Chrome 完全隔离），关闭窗口即彻底回收后台进程；
+- 若未安装 pywebview：直接使用系统默认浏览器打开（不创建空白 Chrome Profile），
+  可通过页面左下角「⏻ 退出服务」或终端 Ctrl+C 一键彻底回收全部后台资源。
 """
 from __future__ import annotations
 
 import argparse
 import os
-import shutil
 import signal
 import socket
-import subprocess
-import tempfile
 import threading
 import time
 import urllib.request
@@ -45,37 +41,10 @@ def _wait_ready(url: str, timeout: float = 15.0) -> bool:
     return False
 
 
-def _launch_isolated_app_window(url: str) -> tuple[subprocess.Popen | None, str | None]:
-    """用独立 user-data-dir 启动 Chrome/Edge --app 窗口，确保关闭窗口时子进程随之退出。"""
-    chrome_candidates = [
-        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-        "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-        shutil.which("google-chrome"),
-    ]
-    for bin_path in chrome_candidates:
-        if bin_path and os.path.exists(bin_path):
-            profile_dir = tempfile.mkdtemp(prefix="medialab_app_")
-            proc = subprocess.Popen(
-                [
-                    bin_path,
-                    f"--app={url}",
-                    f"--user-data-dir={profile_dir}",
-                    "--window-size=1440,920",
-                    "--no-first-run",
-                    "--no-default-browser-check",
-                ],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            return proc, profile_dir
-    webbrowser.open(url)
-    return None, None
-
-
 def main() -> None:
     parser = argparse.ArgumentParser(description="Media Lab Desktop Launcher")
     parser.add_argument("--port", type=int, default=8888)
-    parser.add_argument("--web-only", action="store_true", help="仅启动 Web 服务不拉起桌面壳")
+    parser.add_argument("--web-only", action="store_true", help="仅启动 Web 服务不自动打开窗口")
     args = parser.parse_args()
 
     port = _find_free_port(args.port)
@@ -85,7 +54,6 @@ def main() -> None:
     server = uvicorn.Server(config)
 
     cleaned = threading.Event()
-    profile_to_remove: list[str] = []
 
     def _shutdown_all() -> None:
         if cleaned.is_set():
@@ -98,8 +66,6 @@ def main() -> None:
             pass
         server.should_exit = True
         server.force_exit = True
-        for d in profile_to_remove:
-            shutil.rmtree(d, ignore_errors=True)
 
     def _handle_sig(_signum, _frame) -> None:
         _shutdown_all()
@@ -136,24 +102,19 @@ def main() -> None:
             height=920,
             min_size=(1080, 700),
         )
-        webview.start()
+        webview.start(private_mode=False)
     except ImportError:
-        print("提示：未安装 pywebview，已使用独立应用窗口模式（关闭窗口将自动回收全部后台进程）。")
-        proc, profile_dir = _launch_isolated_app_window(url)
-        if profile_dir:
-            profile_to_remove.append(profile_dir)
+        print("提示：未安装 pywebview（可执行 uv pip install pywebview 启用独立原生窗口）。")
+        print("已使用系统默认浏览器打开；关闭时请点击页面左下角「⏻ 退出服务」或在此按 Ctrl+C。")
+        webbrowser.open(url)
         try:
-            if proc is not None:
-                proc.wait()
-            else:
-                while t.is_alive():
-                    time.sleep(0.5)
+            while t.is_alive():
+                time.sleep(0.5)
         except KeyboardInterrupt:
             pass
     finally:
         _shutdown_all()
         t.join(timeout=1.5)
-        # 强制退出，避免 SSE 长连接阻止 Python 进程释放端口
         os._exit(0)
 
 
