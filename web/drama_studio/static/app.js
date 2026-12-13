@@ -144,10 +144,14 @@ function connectSSE() {
     if (ev.type === 'hello') {
       ev.jobs.forEach(j => state.jobs.set(j.id, j));
       updateWorkerPill();
+      if (!state.project) renderHomeJobsBar();
     } else if (ev.type === 'job') {
       state.jobs.set(ev.job.id, ev.job);
       if (ev.job.status === 'done') {
         toast(`✅ ${ev.job.title} 完成`, 'ok');
+        if (ev.job.kind === 'create_project') {
+          try { localStorage.removeItem('drama_concept_draft'); } catch {}
+        }
         if (!state.project && ev.job.kind === 'create_project') {
           renderHome();                    // 首页项目列表自动出现新项目
         } else {
@@ -155,12 +159,14 @@ function connectSSE() {
         }
         if (state.project && state.stage === 'characters') loadProject();
       } else if (ev.job.status === 'error') {
-        toast(`❌ ${ev.job.title} 失败`, 'err', 6000);
+        const errShort = (ev.job.error || '未知错误').slice(0, 90);
+        toast(`❌ ${ev.job.title} 失败：${esc(errShort)}`, 'err', 7500);
         maybeRefreshProject(ev.job);
       } else if (state.project && state.stage === 'characters' && ev.job.kind === 'char_image') {
         loadProject();                    // 显示/取消"定妆照生成中"蒙层
       }
       updateWorkerPill();
+      if (!state.project) renderHomeJobsBar();
       renderLogTabs();
     } else if (ev.type === 'log') {
       const arr = state.jobLogs.get(ev.job_id) || [];
@@ -182,9 +188,54 @@ function maybeRefreshProject(job) {
 }
 
 function updateWorkerPill() {
-  const busy = [...state.jobs.values()].some(j => j.status === 'running');
+  const all = [...state.jobs.values()];
+  const busy = all.some(j => j.status === 'running' || j.status === 'queued');
+  const errCount = all.filter(j => j.status === 'error').length;
   $('#workerStatus').classList.toggle('busy', busy);
-  $('#workerLabel').textContent = busy ? '任务执行中' : '引擎就绪';
+  $('#workerLabel').textContent = busy ? '任务执行中' : (errCount ? `${errCount} 个失败任务` : '引擎就绪');
+  const logBtn = $('#logToggle');
+  if (logBtn) {
+    logBtn.innerHTML = errCount ? `📜 日志<span class="log-badge">${errCount}</span>` : '📜 日志';
+  }
+}
+
+async function retryJob(jobId) {
+  try {
+    const nj = await api(`/api/jobs/${jobId}/retry`, { method: 'POST' });
+    state.jobs.set(nj.id, nj);
+    toast(`🔄 已重新提交：${nj.title}`, 'ok');
+    openLogDrawer(nj.id);
+    updateWorkerPill();
+    if (!state.project) renderHomeJobsBar();
+  } catch (e) {
+    toast(`重试失败：${e.message}`, 'err');
+  }
+}
+
+function renderHomeJobsBar() {
+  const box = $('#homeJobsBar');
+  if (!box) return;
+  const active = [...state.jobs.values()]
+    .filter(j => j.status === 'running' || j.status === 'queued' || j.status === 'error')
+    .reverse()
+    .slice(0, 5);
+  if (!active.length) {
+    box.innerHTML = '';
+    return;
+  }
+  box.innerHTML = `<div class="home-jobs">${active.map(j => `
+    <div class="job-banner ${j.status}">
+      <div class="jb-info">
+        <div class="jb-title">${j.status === 'error' ? '🔴 失败' : j.status === 'running' ? '🟡 执行中' : '⚪ 排队中'} · ${esc(j.title)}</div>
+        <div class="jb-sub">${j.status === 'error' ? esc(j.error || '执行出错，请查看日志') : '正在后台处理，完成后自动刷新项目列表…'}</div>
+      </div>
+      <div class="jb-acts">
+        <button class="ghost-btn sm" data-open-log="${j.id}">📜 查看日志</button>
+        ${j.status === 'error' && j.can_retry ? `<button class="btn primary sm" data-retry-job="${j.id}">🔄 一键重试</button>` : ''}
+      </div>
+    </div>`).join('')}</div>`;
+  $$('[data-open-log]', box).forEach(b => b.onclick = () => openLogDrawer(b.dataset.openLog));
+  $$('[data-retry-job]', box).forEach(b => b.onclick = () => retryJob(b.dataset.retryJob));
 }
 
 // ── 路由 ─────────────────────────────────────────────
@@ -315,6 +366,7 @@ async function renderHome() {
       <p>创意 → 剧本 → 角色 → 分镜 → 视频片段 → 成片，每个环节都能人工干预、实时预览、逐条重做。</p>
       <button class="btn primary" id="newProjectBtn">✨ 新建短剧</button>
     </section>
+    <div id="homeJobsBar"></div>
     <div class="section-head">
       <h2>📂 我的项目</h2>
     </div>
@@ -322,6 +374,7 @@ async function renderHome() {
       <div class="empty-state"><div class="big">🎞️</div>还没有项目，点击上方按钮开始第一部短剧</div>`}
   `;
   $('#newProjectBtn').onclick = openCreateModal;
+  renderHomeJobsBar();
 }
 
 function statusLabel(s) {
@@ -340,8 +393,14 @@ async function openCreateModal() {
   }
   state.artSelected = '3d_cartoon';
   renderArtGrid($('#f_artgrid'), state.artStyles, state.artSelected);
+  const ta = $('#f_concept');
+  try {
+    const savedDraft = localStorage.getItem('drama_concept_draft');
+    if (savedDraft && !ta.value.trim()) ta.value = savedDraft;
+  } catch {}
+  ta.oninput = () => { try { localStorage.setItem('drama_concept_draft', ta.value); } catch {} };
   $('#createModal').hidden = false;
-  $('#f_concept').focus();
+  ta.focus();
 }
 function artStyleLabel(id) {
   const s = (state.artStyles || []).find(x => x.id === id);
@@ -1127,12 +1186,12 @@ function bindShots() {
   });
 }
 
-// 视频片段
+// 视频片段（统一卡片高度、固定纵横比容器、首帧预加载 + 放大弹窗）
 function viewSegments(p) {
   const ratio = (p.ratio || '16:9').replace(':', ' / ');
   const [rw, rh] = ratio.split('/').map(Number);
   const cols = rw < rh
-    ? 'repeat(auto-fill, minmax(230px, 0.75fr))'
+    ? 'repeat(auto-fill, minmax(240px, 1fr))'
     : 'repeat(auto-fill, minmax(320px, 1fr))';
   return `
     <div class="panel-title" style="padding:0 2px">
@@ -1142,11 +1201,15 @@ function viewSegments(p) {
     <div class="seg-grid" style="--shot-ratio:${ratio};grid-template-columns:${cols}">
       ${p.shots.map((s, i) => `
         <div class="seg-card">
-          ${s.video_file
-            ? `<video controls preload="none" src="${s.video_file}#t=0.1"></video>`
-            : `<div class="seg-empty"><span style="font-size:34px">🎞</span><span>镜头 ${i + 1} 尚未生成</span></div>`}
+          <div class="seg-media">
+            ${s.video_file
+              ? `<video controls preload="metadata" playsinline src="${s.video_file}#t=0.1" data-seg-zoom="${esc(s.video_file)}" data-seg-title="镜头 ${i + 1} · ${esc(s.title)}"></video>
+                 <button class="seg-zoom-btn" data-seg-zoom="${esc(s.video_file)}" data-seg-title="镜头 ${i + 1} · ${esc(s.title)}" title="放大观看">⤢</button>`
+              : `<div class="seg-empty"><span style="font-size:32px">🎞</span><span>镜头 ${i + 1} 尚未生成</span></div>`}
+          </div>
           <div class="seg-meta">
-            <h5><span>镜头 ${i + 1} · ${esc(s.title)}</span>${shotBadge(s.status)}</h5>
+            <h5><span title="镜头 ${i + 1} · ${esc(s.title)}">镜头 ${i + 1} · ${esc(s.title)}</span>${shotBadge(s.status)}</h5>
+            <div class="seg-desc">${esc(s.scene || s.action || '点击生成该分镜视频片段')}</div>
             <div class="seg-actions">
               <button class="ghost-btn sm" data-seg-gen="${i}" data-force="${s.video_file ? 1 : 0}">
                 ${s.video_file ? '🔄 重新生成' : '🎬 生成'}</button>
@@ -1154,6 +1217,26 @@ function viewSegments(p) {
           </div>
         </div>`).join('')}
     </div>`;
+}
+
+function openVideoLightbox(url, title) {
+  let m = $('#segLightbox');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'segLightbox';
+    m.className = 'modal-mask';
+    m.innerHTML = `<div class="vid-modal-box">
+      <div class="modal-head" style="padding:0 4px 10px"><h2 id="segLbTitle" style="font-size:15px"></h2><button class="icon-btn" id="segLbClose">✕</button></div>
+      <video id="segLbVid" controls autoplay></video>
+    </div>`;
+    document.body.appendChild(m);
+    const close = () => { $('#segLbVid').pause(); m.hidden = true; };
+    $('#segLbClose').onclick = close;
+    m.onclick = e => { if (e.target === m) close(); };
+  }
+  $('#segLbTitle').textContent = title || '视频预览';
+  $('#segLbVid').src = url;
+  m.hidden = false;
 }
 
 $('#view').addEventListener('click', e => {
@@ -1165,6 +1248,11 @@ $('#view').addEventListener('click', e => {
     kind: 'video',
     okMsg: '全部片段任务已提交',
   });
+  const zb = e.target.closest('.seg-zoom-btn');
+  if (zb) {
+    openVideoLightbox(zb.dataset.segZoom, zb.dataset.segTitle);
+    return;
+  }
   const b = e.target.closest('[data-seg-gen]');
   if (b) askFeedback({
     title: `🎥 镜头 ${+b.dataset.segGen + 1} 视频`,
@@ -1174,6 +1262,14 @@ $('#view').addEventListener('click', e => {
     options: { scope: 'shot', shot: +b.dataset.segGen + 1, force: b.dataset.force === '1' },
     okMsg: '片段任务已提交',
   });
+});
+
+$('#view').addEventListener('dblclick', e => {
+  const v = e.target.closest('.seg-media video[data-seg-zoom]');
+  if (v) {
+    v.pause();
+    openVideoLightbox(v.dataset.segZoom, v.dataset.segTitle);
+  }
 });
 
 // 成片
@@ -1231,6 +1327,29 @@ async function selectLogTab(jobId, keepScroll) {
     } catch { lines = lines || []; }
   }
   const body = $('#logBody');
+  const job = state.jobs.get(jobId);
+  let errBar = $('#logErrBar');
+  if (job && job.status === 'error') {
+    if (!errBar) {
+      errBar = document.createElement('div');
+      errBar.id = 'logErrBar';
+      errBar.className = 'log-err-bar';
+      body.parentNode.insertBefore(errBar, body);
+    }
+    errBar.innerHTML = `
+      <div class="log-err-msg">❌ ${esc(job.error || '任务执行失败')}</div>
+      <div class="log-err-acts">
+        ${job.can_retry ? `<button class="btn primary sm" id="logRetryBtn">🔄 一键重试该任务</button>` : ''}
+        <button class="ghost-btn sm" id="logCopyErrBtn">📋 复制错误</button>
+      </div>`;
+    const rb = $('#logRetryBtn');
+    if (rb) rb.onclick = () => retryJob(job.id);
+    $('#logCopyErrBtn').onclick = () => {
+      navigator.clipboard?.writeText(job.error || '').then(() => toast('已复制错误信息', 'ok'));
+    };
+  } else if (errBar) {
+    errBar.remove();
+  }
   const stick = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
   body.innerHTML = lines.map(l =>
     `<div class="log-line"><span class="t">${new Date(l.t * 1000).toLocaleTimeString('zh-CN')}</span>${esc(l.msg)}</div>`
@@ -1247,6 +1366,10 @@ function appendLogLine(line) {
 }
 
 // ── 启动 ─────────────────────────────────────────────
-api('/api/jobs').then(js => js.forEach(j => state.jobs.set(j.id, j)));
+api('/api/jobs').then(js => {
+  js.forEach(j => state.jobs.set(j.id, j));
+  updateWorkerPill();
+  if (!state.project) renderHomeJobsBar();
+});
 connectSSE();
 hashRoute();

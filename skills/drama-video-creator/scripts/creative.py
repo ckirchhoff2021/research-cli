@@ -179,23 +179,48 @@ def pick_voice(hint: str, gender: str = "") -> str:
         return DEFAULT_FEMALE_VOICE
     return DEFAULT_MALE_VOICE
 
+def _extract_json(raw: str) -> dict:
+    """强容错 JSON 解析：剥离代码块、截取首尾大括号、清理尾逗号。"""
+    text = (raw or "").strip()
+    if not text:
+        raise ValueError("LLM 返回内容为空")
+    m = re.search(r"```(?:json)?\s*([\s\S]*?)```", text, re.IGNORECASE)
+    if m:
+        text = m.group(1).strip()
+    first, last = text.find("{"), text.rfind("}")
+    if first != -1 and last != -1 and last > first:
+        text = text[first : last + 1]
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        cleaned = re.sub(r",\s*([}\]])", r"\1", text)
+        try:
+            return json.loads(cleaned)
+        except json.JSONDecodeError as e:
+            snippet = text[:240].replace("\n", " ")
+            raise ValueError(f"LLM 返回的 JSON 无法解析 ({e.msg})，片段：{snippet}...") from e
+
+
 def call_llm(system_prompt, user_prompt, settings):
-    """Call Ark LLM and return parsed JSON."""
+    """Call Ark LLM and return parsed JSON (with automatic retry on parse/network error)."""
     from volcenginesdkarkruntime import Ark
-    client = Ark(base_url=settings["ark_base_url"], api_key=settings["ark_api_key"])
-    resp = client.chat.completions.create(
-        model=settings["llm_model"],
-        messages=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.8,
-    )
-    text = resp.choices[0].message.content.strip()
-    # Strip markdown fences if present
-    text = re.sub(r'^```(?:json)?\s*', '', text)
-    text = re.sub(r'\s*```$', '', text)
-    return json.loads(text)
+    client = Ark(base_url=settings["ark_base_url"], api_key=settings["ark_api_key"], timeout=180.0)
+    last_err = None
+    for attempt in range(1, 3):
+        try:
+            resp = client.chat.completions.create(
+                model=settings["llm_model"],
+                messages=[
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.8 if attempt == 1 else 0.4,
+            )
+            text = (resp.choices[0].message.content or "").strip()
+            return _extract_json(text)
+        except Exception as e:
+            last_err = e
+    raise RuntimeError(f"LLM 调用失败（已重试 2 次）：{last_err}") from last_err
 
 
 # ── 题材风格（故事层）：决定时代背景、类型套路、人物设定、叙事与情绪基调 ──

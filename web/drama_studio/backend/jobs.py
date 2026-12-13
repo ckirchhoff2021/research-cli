@@ -27,6 +27,7 @@ class Job:
     started_at: float = 0.0
     finished_at: float = 0.0
     progress: float = 0.0
+    _fn: Callable[[Any, Callable[[str], None]], Any] | None = field(default=None, repr=False)
 
 
 class EventBus:
@@ -65,6 +66,7 @@ def job_snapshot(job: Job) -> dict:
         "started_at": job.started_at,
         "finished_at": job.finished_at,
         "progress": job.progress,
+        "can_retry": job._fn is not None,
     }
 
 
@@ -88,6 +90,7 @@ def submit(kind: str, title: str, fn: Callable[[Job, Callable[[str], None]], Any
         title=title,
         project_id=project_id,
         created_at=time.time(),
+        _fn=fn,
     )
     JOBS[job.id] = job
     # 只保留最近 100 个任务
@@ -97,6 +100,18 @@ def submit(kind: str, title: str, fn: Callable[[Job, Callable[[str], None]], Any
     _Q.put((job, fn))
     emit_job(job)
     return job
+
+
+def retry(job_id: str) -> Job:
+    """重新提交一个已失败或已完成的任务（复用原回调函数）。"""
+    old = JOBS.get(job_id)
+    if not old:
+        raise KeyError(f"任务不存在: {job_id}")
+    if old._fn is None:
+        raise ValueError("该任务不支持重试")
+    if old.status in ("queued", "running"):
+        raise ValueError("任务正在执行中，无需重复提交")
+    return submit(old.kind, old.title, old._fn, project_id=old.project_id)
 
 
 def has_running(project_id: str) -> bool:

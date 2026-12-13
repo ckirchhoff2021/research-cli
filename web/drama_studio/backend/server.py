@@ -457,17 +457,26 @@ def get_job(job_id: str):
     return snap
 
 
+@app.post("/api/jobs/{job_id}/retry")
+def retry_job(job_id: str):
+    try:
+        new_job = jobs.retry(job_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return jobs.job_snapshot(new_job)
+
+
 @app.get("/api/events")
 async def events(request: Request):
     q: asyncio.Queue = asyncio.Queue()
     jobs.bus.subscribers.add(q)
 
     async def stream():
-        # 连接建立时先推一份当前活跃任务快照
-        yield _sse({"type": "hello", "jobs": [
-            jobs.job_snapshot(j) for j in jobs.JOBS.values()
-            if j.status in ("queued", "running")
-        ]})
+        # 连接建立时推最近 20 个任务快照（含失败任务，刷新页面后仍可查看错误并重试）
+        recent = list(jobs.JOBS.values())[-20:]
+        yield _sse({"type": "hello", "jobs": [jobs.job_snapshot(j) for j in recent]})
         while True:
             if await request.is_disconnected():
                 break

@@ -301,7 +301,6 @@ def create_project(payload: dict, log) -> str:
     spec = get_style(art_id)
 
     pid = new_pid(concept[:8])
-    ensure_dirs(pid)
     log(f"🎬 新建项目 {pid}")
     log(f"   创意：{concept}")
     log(f"   分镜 {num_shots} 个｜{ratio}｜{resolution}｜题材 {style}")
@@ -312,6 +311,9 @@ def create_project(payload: dict, log) -> str:
                                   settings, art_style=art_id)
     log(f"   片名：{script_data.get('title', '')}")
     log(f"   角色：{'、'.join(c['name'] for c in script_data.get('characters', []))}")
+
+    # 剧本生成成功后再创建目录与落盘，避免失败时留下无 project.json 的空目录
+    ensure_dirs(pid)
 
     shots = build_shot_prompts(script_data)
     for s in shots:
@@ -341,7 +343,10 @@ def create_project(payload: dict, log) -> str:
 
     log("🖼  生成角色定妆参考图…")
     for c in script_data.get("characters", []):
-        gen_character_image(project, c["name"], log)
+        try:
+            gen_character_image(project, c["name"], log)
+        except Exception as exc:  # noqa: BLE001 - 单角色失败不阻断项目落盘
+            log(f"⚠️ 角色「{c['name']}」定妆照生成失败：{exc}（可进入「角色」页单独重试）")
     save(project)
     log("✅ 剧本环节完成，可在「剧本 / 角色 / 分镜」页人工调整后再继续。")
     return pid
