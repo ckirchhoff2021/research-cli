@@ -3,6 +3,7 @@ const STUDIO_URLS = {
   picturebook: "/apps/picturebook/",
   drama: "/apps/drama/",
   podcast: "/apps/podcast/",
+  speech: "/apps/speech/",
   timeseries: "/apps/timeseries/",
 };
 
@@ -51,6 +52,7 @@ function switchTab(tab) {
     if (!state.mountedFrames[tab]) {
       const iframe = document.createElement("iframe");
       iframe.className = "studio-frame";
+      iframe.allow = "microphone";
       iframe.src = STUDIO_URLS[tab];
       iframe.dataset.studio = tab;
       $("studio-frames").appendChild(iframe);

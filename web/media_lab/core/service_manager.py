@@ -101,10 +101,16 @@ class TimesFMServiceManager:
                 "--port",
                 str(self._port),
             ]
+            child_env = os.environ.copy()
+            for k in ("PYTHONHOME", "PYTHONPATH", "VIRTUAL_ENV", "__PYVENV_LAUNCHER__"):
+                child_env.pop(k, None)
+            child_env["PYTHONPATH"] = str(REPO_ROOT)
+
             self._logs.append(f"[MediaLab] 启动命令: {' '.join(cmd)}")
             self._proc = subprocess.Popen(
                 cmd,
                 cwd=str(REPO_ROOT),
+                env=child_env,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,

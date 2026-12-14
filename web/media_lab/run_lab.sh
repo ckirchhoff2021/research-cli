@@ -27,6 +27,8 @@ cleanup_stale() {
   pkill -f "web\.media_lab\.desktop" 2>/dev/null || true
   pkill -f "web\.media_lab\.app:app" 2>/dev/null || true
   pkill -f "servers\.main" 2>/dev/null || true
+  pkill -f "servers\.stt_server" 2>/dev/null || true
+  pkill -f "servers\.tts_server" 2>/dev/null || true
 }
 
 if [[ "$MODE" == "stop" ]]; then

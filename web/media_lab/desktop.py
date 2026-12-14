@@ -87,6 +87,12 @@ def main() -> None:
             timesfm_manager.stop()
         except Exception:
             pass
+        try:
+            from web.speech_studio.backend.service_manager import stop_all_speech_services
+
+            stop_all_speech_services()
+        except Exception:
+            pass
         server.should_exit = True
         server.force_exit = True
 

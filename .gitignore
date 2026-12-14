@@ -1,5 +1,7 @@
 .env
 .venv/
+.venv-tts/
+.venv-cosyvoice/
 *__pycache__/
 uv.lock
 outputs/

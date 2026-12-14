@@ -42,6 +42,8 @@ from web.picturebook_studio.backend import jobs as picturebook_jobs
 from web.picturebook_studio.backend.server import app as picturebook_app
 from web.podcast_studio.backend import jobs as podcast_jobs
 from web.podcast_studio.backend.server import app as podcast_app
+from web.speech_studio.backend.server import app as speech_app
+from web.speech_studio.backend.service_manager import stop_all_speech_services
 from web.timeseries_studio.backend.server import app as timeseries_app
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -51,6 +53,7 @@ MOUNTED_STUDIOS = {
     "picturebook": picturebook_app,
     "drama": drama_app,
     "podcast": podcast_app,
+    "speech": speech_app,
     "timeseries": timeseries_app,
 }
 
@@ -135,6 +138,7 @@ async def lifespan(_app: FastAPI):
     finally:
         if timesfm_manager.status().get("managed"):
             timesfm_manager.stop()
+        stop_all_speech_services()
 
 
 app = FastAPI(title="Media Lab Unified Gateway", docs_url="/api/docs", lifespan=lifespan)
@@ -199,6 +203,10 @@ async def api_shutdown():
         time.sleep(0.35)
         try:
             timesfm_manager.stop()
+        except Exception:
+            pass
+        try:
+            stop_all_speech_services()
         except Exception:
             pass
         os._exit(0)

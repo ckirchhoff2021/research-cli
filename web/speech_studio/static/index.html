@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Speech Studio · 本地 MLX 语音转写与声音复刻</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app">
+    <!-- 顶部模型部署常驻栏 -->
+    <header class="deploy-bar">
+      <div class="brand">
+        <div class="logo">🗣️</div>
+        <div>
+          <h1>Speech Studio</h1>
+          <p>SenseVoice 转写 · CosyVoice2/3 声音复刻 · 本地 MLX 常驻推理</p>
+        </div>
+      </div>
+
+      <div class="deploy-cards">
+        <div class="svc-card" id="sttCard">
+          <div class="svc-info">
+            <span class="dot stopped" id="sttDot"></span>
+            <div>
+              <div class="svc-name">SenseVoice STT</div>
+              <div class="svc-sub" id="sttSub">未部署 · .venv-tts</div>
+            </div>
+          </div>
+          <div class="svc-acts">
+            <button class="btn sm primary" id="btnSttStart">▶ 部署</button>
+            <button class="btn sm danger hidden" id="btnSttStop">■ 停止</button>
+          </div>
+        </div>
+
+        <div class="svc-card" id="ttsCard">
+          <div class="svc-info">
+            <span class="dot stopped" id="ttsDot"></span>
+            <div>
+              <div class="svc-name">CosyVoice TTS</div>
+              <div class="svc-sub" id="ttsSub">未部署 · .venv-cosyvoice</div>
+            </div>
+          </div>
+          <div class="svc-acts">
+            <button class="btn sm primary" id="btnTtsStart">▶ 部署</button>
+            <button class="btn sm hidden" id="btnPreloadCv2" title="预加载 CosyVoice2 常驻内存">+CV2</button>
+            <button class="btn sm hidden" id="btnPreloadCv3" title="预加载 CosyVoice3 常驻内存">+CV3</button>
+            <button class="btn sm danger hidden" id="btnTtsStop">■ 停止</button>
+          </div>
+        </div>
+
+        <button class="btn sm" id="btnLogs" title="查看本地推理服务日志">📜 日志</button>
+      </div>
+    </header>
+
+    <!-- 主模式导航 -->
+    <nav class="main-tabs">
+      <button class="main-tab active" data-tab="clone">🎙 声音复刻与 AI 创作</button>
+      <button class="main-tab" data-tab="stt">📝 语音转写（SenseVoice）</button>
+    </nav>
+
+    <!-- ══════ Tab 1：声音复刻 + AI 文案创作 ══════ -->
+    <main id="tab-clone" class="tab-view clone-layout">
+      <!-- 左侧：音色复刻库 -->
+      <aside class="pane left-pane">
+        <section class="card">
+          <div class="card-head">
+            <h3>1. 录制 / 上传复刻参考音</h3>
+            <span class="muted">建议 3~12 秒清晰人声</span>
+          </div>
+
+          <div class="mic-box">
+            <button class="mic-btn" id="cloneMicBtn">
+              <span class="mic-ic">🎙</span>
+              <span id="cloneMicText">点击麦克风录音</span>
+            </button>
+            <span class="rec-timer hidden" id="cloneRecTimer">00:00</span>
+          </div>
+
+          <div class="dropzone" id="cloneDropzone">
+            <span>📁 或拖拽 / 点击上传参考音频（wav / mp3 / m4a / webm）</span>
+            <input type="file" id="cloneFileInp" accept="audio/*" hidden />
+          </div>
+
+          <div id="cloneRefPreview" class="ref-preview hidden">
+            <audio id="cloneRefAudio" controls></audio>
+          </div>
+
+          <div class="fld-row" style="margin-top:10px">
+            <label class="fld" style="margin:0">参考音频对应的文本（必须与录音一致）</label>
+            <button class="link-btn" id="btnAutoRefText">✨ SenseVoice 自动识别</button>
+          </div>
+          <textarea id="cloneRefText" class="inp" rows="2" placeholder="输入参考音频里说的话，或点右上角自动识别…"></textarea>
+
+          <div class="save-voice-row">
+            <input id="voiceNameInp" class="inp" type="text" placeholder="给这个复刻音色起个名字（如：我的声音）" />
+            <button class="btn primary sm" id="btnSaveVoice">💾 存为音色</button>
+          </div>
+        </section>
+
+        <section class="card flex-1">
+          <div class="card-head">
+            <h3>2. 我的复刻音色库</h3>
+            <span class="muted" id="voiceCount">0 个音色</span>
+          </div>
+          <div id="voiceList" class="voice-list"></div>
+        </section>
+      </aside>
+
+      <!-- 右侧：模型选择 + AI 创作 + 合成输出 -->
+      <section class="pane right-pane">
+        <div class="card">
+          <div class="card-head">
+            <h3>3. 语音合成与 AI 文案创作</h3>
+            <span class="pill-tag" id="selectedVoiceBadge">未选择复刻音色</span>
+          </div>
+
+          <!-- 模型与语速控制 -->
+          <div class="synth-controls">
+            <div>
+              <label class="fld" style="margin-top:0">选择合成模型（支持热切换，不重复加载）</label>
+              <div class="seg" id="ttsModelSeg">
+                <button class="active" data-model="cosyvoice3">✨ CosyVoice3-0.5B（推荐）</button>
+                <button data-model="cosyvoice2">🎵 CosyVoice2-0.5B</button>
+              </div>
+            </div>
+            <div>
+              <label class="fld" style="margin-top:0">语种</label>
+              <select id="ttsLang" class="inp">
+                <option value="zh" selected>中文</option>
+                <option value="en">英文</option>
+                <option value="ja">日语</option>
+                <option value="ko">韩语</option>
+                <option value="yue">粤语</option>
+              </select>
+            </div>
+            <div>
+              <label class="fld" style="margin-top:0">语速 <b id="speedVal">1.00x</b></label>
+              <input id="ttsSpeed" type="range" min="0.7" max="1.5" step="0.05" value="1.0" />
+            </div>
+          </div>
+
+          <!-- AI 创作文案折叠面板 -->
+          <div class="ai-box">
+            <div class="ai-head">
+              <span>🤖 AI 创作口播文案</span>
+              <div class="ai-lens" id="aiLenSeg">
+                <button data-len="short">短 (~70字)</button>
+                <button data-len="medium" class="active">中 (~160字)</button>
+                <button data-len="long">长 (~300字)</button>
+              </div>
+            </div>
+            <div class="ai-styles" id="aiStyleChips"></div>
+            <div class="ai-input-row">
+              <input id="aiTopic" class="inp" type="text" placeholder="输入一句话主题，例如：介绍杭州西湖清晨的美景，或者一段温柔的晚安问候…" />
+              <button class="btn warm sm" id="btnAiWrite">✨ AI 生成文本</button>
+            </div>
+          </div>
+
+          <!-- 待合成正文 -->
+          <div class="fld-row" style="margin-top:12px">
+            <label class="fld" style="margin:0">待合成语音文本</label>
+            <span class="muted" id="textCharCount">0 字</span>
+          </div>
+          <textarea id="synthText" class="inp big-ta" rows="4" placeholder="在这里输入要让复刻音色朗读的内容，或使用上方「AI 生成文本」自动创作…"></textarea>
+
+          <div class="synth-foot">
+            <span class="muted" id="synthHint">模型部署常驻后，每次合成只需数秒</span>
+            <button class="btn primary lg" id="btnSynthesize">🔊 用复刻音色生成语音</button>
+          </div>
+        </div>
+
+        <!-- 成品播放器 + 历史记录 -->
+        <div class="card">
+          <div class="card-head">
+            <h3>🎧 生成结果与历史记录</h3>
+            <span class="muted" id="historyCount">0 条记录</span>
+          </div>
+          <div id="latestStage" class="latest-stage hidden"></div>
+          <div id="historyList" class="history-list"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- ══════ Tab 2：语音转写（SenseVoiceSmall） ══════ -->
+    <main id="tab-stt" class="tab-view stt-layout hidden">
+      <section class="card">
+        <div class="card-head">
+          <h3>🎙 麦克风录音或上传音频转写</h3>
+          <span class="muted">基于本地 SenseVoiceSmall MLX（支持中/英/日/韩/粤语 + 情绪与音频事件识别）</span>
+        </div>
+
+        <div class="stt-grid">
+          <div class="stt-left">
+            <div class="mic-box large">
+              <button class="mic-btn lg" id="sttMicBtn">
+                <span class="mic-ic">🎙</span>
+                <span id="sttMicText">按住或点击开始麦克风录音</span>
+              </button>
+              <span class="rec-timer hidden" id="sttRecTimer">00:00</span>
+            </div>
+
+            <div class="dropzone" id="sttDropzone">
+              <span>📁 拖拽音频文件到这里，或点击选择（mp3 / wav / m4a / webm）</span>
+              <input type="file" id="sttFileInp" accept="audio/*" hidden />
+            </div>
+
+            <div id="sttAudioWrap" class="ref-preview hidden">
+              <audio id="sttAudioPlayer" controls></audio>
+            </div>
+
+            <div class="row-2" style="margin-top:12px">
+              <div>
+                <label class="fld">识别语言</label>
+                <select id="sttLang" class="inp">
+                  <option value="auto" selected>自动检测 (auto)</option>
+                  <option value="zh">中文 (zh)</option>
+                  <option value="en">英文 (en)</option>
+                  <option value="ja">日语 (ja)</option>
+                  <option value="ko">韩语 (ko)</option>
+                  <option value="yue">粤语 (yue)</option>
+                </select>
+              </div>
+              <div>
+                <label class="fld">标点与数字规整 (ITN)</label>
+                <select id="sttItn" class="inp">
+                  <option value="1" selected>开启（推荐）</option>
+                  <option value="0">关闭</option>
+                </select>
+              </div>
+            </div>
+
+            <button class="btn primary full" id="btnTranscribe" style="margin-top:14px">⚡ 立即转写</button>
+          </div>
+
+          <div class="stt-right">
+            <div class="card-head">
+              <h3>📄 转写结果</h3>
+              <div id="sttBadges" class="badge-row"></div>
+            </div>
+            <textarea id="sttResultText" class="inp stt-ta" rows="10" placeholder="转写后的文字将显示在这里，可直接编辑、复制或一键设为声音复刻参考音…"></textarea>
+            <div class="stt-actions">
+              <button class="btn sm" id="btnCopyStt">📋 复制文字</button>
+              <button class="btn sm primary" id="btnUseAsRef">🎙 一键设为声音复刻参考音</button>
+              <button class="btn sm" id="btnSendToSynth">➡️ 填入待合成文本</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 服务日志弹窗 -->
+  <div id="logsModal" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>📜 本地常驻推理服务日志</h3>
+        <button class="icon-btn" id="btnCloseLogs">✕</button>
+      </div>
+      <div class="logs-grid">
+        <div>
+          <div class="muted" style="margin-bottom:6px">SenseVoice STT (.venv-tts · :8101)</div>
+          <pre id="sttLogBox" class="log-box">暂无日志</pre>
+        </div>
+        <div>
+          <div class="muted" style="margin-bottom:6px">CosyVoice TTS (.venv-cosyvoice · :8102)</div>
+          <pre id="ttsLogBox" class="log-box">暂无日志</pre>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden"></div>
+  <script src="app.js"></script>
+</body>
+</html>

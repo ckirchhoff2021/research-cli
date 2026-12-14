@@ -125,6 +125,7 @@ def build_app() -> Path:
         "CFBundleIconFile": "MediaLab",
         "LSMinimumSystemVersion": "12.0",
         "NSHighResolutionCapable": True,
+        "NSMicrophoneUsageDescription": "Media Lab 需要访问麦克风以支持语音转写与声音复刻录音。",
     }
     with (APP_DIR / "Contents" / "Info.plist").open("wb") as f:
         plistlib.dump(plist, f)

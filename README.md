@@ -171,6 +171,97 @@ uv run streamlit run app.py --server.port 8501
 pip install -r web/drama_studio/requirements.txt   # 或 web/image_studio/requirements.txt
 ```
 
+### 本地语音模型（SenseVoice 识别 / CosyVoice 合成）
+
+`checkpoints/` 下保存了转换为 **Apple MLX 格式**（调用 Mac GPU，无需联网）的本地语音模型，
+由两个独立的虚拟环境承载，二者**不要混用**（`mlx-audio` 与 `mlx-audio-plus` 共用 `mlx_audio`
+包名，互相覆盖会导致环境损坏）：
+
+| 环境 | 语音库 | 可用模型 |
+|---|---|---|
+| `.venv-tts`（Python 3.12，已就绪） | 官方 `mlx-audio` 0.6.10 | **SenseVoiceSmall**（语音识别）、Qwen3-TTS |
+| `.venv-cosyvoice`（Python 3.12，已就绪） | 第三方 `mlx-audio-plus` 0.1.8 | **CosyVoice2 / CosyVoice3**（语音合成/声音克隆），已实测通过 |
+
+| checkpoint | 大小 | 格式 | 用途 |
+|---|---|---|---|
+| `checkpoints/SenseVoiceSmall` | 898M | mlx-audio | 中/英/日/粤等多语种语音转文字（SANM+CTC，非流式，速度极快） |
+| `checkpoints/CosyVoice2-0.5B-fp16` | 1.5G | mlx-audio-plus | 零样本声音克隆 TTS、指令风格、声音转换 |
+| `checkpoints/CosyVoice3-0.5B-fp16` | 1.6G | mlx-audio-plus | CosyVoice 新一代，多语种效果更佳 |
+
+> ⚠️ 兼容性提示：SenseVoiceSmall 只能用 `.venv-tts` 跑；mlx-audio-plus 已删除经典 sensevoice
+> 模型族（其 `funasr` 是基于 Qwen3 的 Fun-ASR-Nano，权重不通用）。CosyVoice2/3 只能用
+> mlx-audio-plus 跑；官方 mlx-audio 与项目里的 transformers/torch 均不识别这些 checkpoint。
+> 运行需要 Metal GPU，请在终端中执行；无 GPU 的沙箱/无头会话会报 `No Metal device available`。
+
+#### ① SenseVoiceSmall 语音识别
+
+命令行：
+
+```bash
+.venv-tts/bin/python -m mlx_audio.stt.generate \
+  --model checkpoints/SenseVoiceSmall \
+  --audio /path/to/audio.mp3 \
+  --output-path outputs/20_播客工作室/转写稿/audio \
+  --format json          # txt / srt / vtt / json
+```
+
+Python 调用：
+
+```python
+from mlx_audio.stt.generate import generate_transcription
+
+out = generate_transcription(
+    model="checkpoints/SenseVoiceSmall",
+    audio="/path/to/audio.mp3",
+    output_path="/tmp/transcript",
+    format="json",          # txt / srt / vtt / json
+    language="zh",          # 不指定则自动检测语种
+    use_fallback=True,
+)
+print(out.text)             # 识别文本
+print(out.language)         # 检测到的语种
+```
+
+#### ② CosyVoice2 / CosyVoice3 语音合成
+
+使用独立环境 `.venv-cosyvoice`（已安装 mlx-audio-plus 0.1.8）。首次运行会联网拉取
+说话人编码等少量辅助文件（自动缓存），之后可离线使用。
+
+零样本声音克隆（提供一段参考音频及其文字，复刻其音色念新文案）：
+
+```bash
+.venv-cosyvoice/bin/python -m mlx_audio.tts.generate \
+  --model checkpoints/CosyVoice3-0.5B-fp16 \
+  --text "需要合成的中文内容" \
+  --lang_code zh \
+  --ref_audio /path/to/ref.wav \
+  --ref_text "参考音频里说的原话"
+```
+
+其他常用模式：
+
+```bash
+# 指令控制语气（CosyVoice2）
+.venv-cosyvoice/bin/python -m mlx_audio.tts.generate \
+  --model checkpoints/CosyVoice2-0.5B-fp16 --lang_code zh \
+  --text "慢慢说，声音温柔一些" \
+  --ref_audio ref.wav --ref_text "参考音频原话" \
+  --instruct_text "Speak slowly and calmly"
+
+# 声音转换：把 source_audio 的内容换成 ref_audio 说话人的音色
+... --ref_audio target.wav --source_audio source.wav
+
+# 输出：默认在当前目录生成 audio_000.wav，用 --file_prefix 改路径/文件名（不含扩展名）
+# 通用参数：--speed 语速 --pitch 音调 --play 直接试听 --audio_format wav
+```
+
+实测性能（M 系列芯片，CosyVoice2-0.5B）：冷启动加载约 10 秒（进程内只发生一次），
+合成实时率约 0.77x（生成 7.5 秒音频约需 5.8 秒），显存/统一内存峰值约 1.7 GB。
+长文本建议在同一进程内连续合成或用服务模式，避免反复加载模型。
+
+> 注意：mlx-audio-plus 的 STT 命令行参数是 `--output`（官方 mlx-audio 是 `--output-path`），
+> 两个环境的 CLI 参数风格略有差异，以对应环境的 `--help` 为准。识别请继续使用 `.venv-tts`。
+
 ### HTTP API
 
 启动服务：
