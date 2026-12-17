@@ -41,7 +41,7 @@ def generate_single_rollout(
     tokenizer,
     prompt_text: str,
     cfg: RolloutConfig,
-) -> Tuple[List[int], str, List[int], List[float]]:
+) -> Tuple[List[int], str, List[int], Optional[List[float]]]:
     """
     Generate one completion using mlx_lm.stream_generate and capture exact
     prompt_tokens, completion_text, completion_tokens, and rollout old_logprobs.
@@ -63,6 +63,7 @@ def generate_single_rollout(
     pieces: List[str] = []
     comp_tokens: List[int] = []
     old_logprobs: List[float] = []
+    has_all_logprobs = True
 
     for resp in stream_generate(
         model,
@@ -75,10 +76,9 @@ def generate_single_rollout(
         tok = int(resp.token)
         comp_tokens.append(tok)
         if resp.logprobs is not None:
-            lp = float(resp.logprobs[tok].item())
+            old_logprobs.append(float(resp.logprobs[tok].item()))
         else:
-            lp = 0.0
-        old_logprobs.append(lp)
+            has_all_logprobs = False
 
     mx.eval()
-    return prompt_tokens, "".join(pieces), comp_tokens, old_logprobs
+    return prompt_tokens, "".join(pieces), comp_tokens, (old_logprobs if has_all_logprobs and comp_tokens else None)

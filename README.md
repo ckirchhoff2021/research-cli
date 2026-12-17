@@ -7,11 +7,15 @@
 ```
 research-cli/
 ├── app.py                 # Streamlit Web 界面入口
-├── api_server.py          # FastAPI 远程服务入口
+├── api_server.py          # FastAPI 远程服务入口（兼容 OpenAI 协议）
 ├── main.py                # 命令行入口，接收任务参数调用代理
 ├── agent.py               # 核心代理初始化逻辑
 ├── stream.py              # 流式输出逻辑
-├── pyproject.toml         # 项目配置与依赖管理
+├── harness_rl/            # Apple Silicon MLX 小批量 GRPO + Co-Evolving Harness 训练框架
+├── servers/               # 本地模型推理服务（Qwen3.5 / Embedding / STT / TTS / TimesFM / Chronos）
+├── web/                   # Media Lab 网关与 15 个零构建可视化 Studio 工坊
+├── docs/                  # 系统架构与专项技术文档（见 docs/ARCHITECTURE.md）
+├── pyproject.toml         # 项目配置与依赖管理（含 pytest testpaths）
 ├── uv.lock                # uv 依赖锁定文件
 ├── .env / .env.example    # 环境变量配置
 ├── .streamlit/config.toml # Streamlit 配置
@@ -19,9 +23,12 @@ research-cli/
 ├── skills/                # 自定义技能集，扩展代理专项能力
 ├── tools/                 # 自定义工具实现，供代理调用
 ├── sessions/              # 会话数据存储
-├── outputs/               # 输出文件存储（图片、音频、视频等）
-└── tests/                 # 测试用例
+├── checkpoints/           # 本地模型权重目录（git-ignored）
+├── outputs/               # 输出文件存储（按类别自动归档）
+└── tests/                 # 核心自动化测试用例
 ```
+
+> 📐 完整系统架构图、4 个独立虚拟环境对照表与命令速查请参见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；专项文档见 [docs/HARNESS_RL_README.md](docs/HARNESS_RL_README.md)、[docs/QWEN3.5_MLX_README.md](docs/QWEN3.5_MLX_README.md) 与 [docs/QWEN3.5_4B_GSM8K_EVAL.md](docs/QWEN3.5_4B_GSM8K_EVAL.md)。
 
 ### 核心组件
 
@@ -164,6 +171,8 @@ uv run streamlit run app.py --server.port 8501
 |---|---|---|---|
 | 🎬 Drama Studio | 创意→剧本→角色→分镜→配音→片段→成片全流程 | http://127.0.0.1:8899 | `bash web/drama_studio/run_studio.sh` |
 | 🎨 Image Studio | 文生图 / 图生图 / 风格迁移 + 类 Photoshop 本地编辑 | http://127.0.0.1:8900 | `bash web/image_studio/run_studio.sh` |
+
+此外，`web/` 还包含 `media_lab` 统一网关及 `knowledge_studio`、`local_ai_hub`、`podcast_studio`、`picturebook_studio`、`speech_studio`、`voice_companion`、`math_studio`、`english_studio`、`timeseries_studio`、`threejs_studio`、`gallery3d_studio`、`golf_studio`、`music_viz_studio` 等共 16 个工坊模块，详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。
 
 首次使用先安装对应依赖并配置 `.env`（参见 [.env.example](.env.example)）：
 

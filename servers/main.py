@@ -209,9 +209,14 @@ def main():
 
     import uvicorn
 
-    models = [m.strip() for m in args.models.split(",")] if args.models else None
-    app_instance = create_app(models)
-    uvicorn.run(app_instance, host=args.host, port=args.port, reload=args.reload)
+    if args.reload:
+        if args.models:
+            os.environ["FORECAST_MODELS"] = args.models
+        uvicorn.run("servers.main:app", host=args.host, port=args.port, reload=True)
+    else:
+        models = [m.strip() for m in args.models.split(",") if m.strip()] if args.models else None
+        app_instance = create_app(models)
+        uvicorn.run(app_instance, host=args.host, port=args.port)
 
 
 if __name__ == "__main__":

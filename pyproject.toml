@@ -44,6 +44,8 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+testpaths = ["tests", "harness_rl/tests"]
+norecursedirs = ["checkpoints", ".venv*", "outputs", ".agents", "sessions", "build", "dist"]
 markers = [
     "integration: tests that hit real external services (network + credentials required)",
 ]

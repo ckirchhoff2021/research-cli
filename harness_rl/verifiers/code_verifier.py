@@ -5,6 +5,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import textwrap
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -63,26 +64,31 @@ class CodeVerifier(BaseVerifier):
 
         # 2. Run tests in an isolated subprocess (one harness script reporting per-test pass count)
         runner_lines = [
-            "import json, sys",
             code,
             "",
-            "results = []",
-            "entry_ok = True",
+            "import json as _harness_json",
+            "_harness_results = []",
+            "_harness_entry_ok = True",
         ]
         if entry_point:
-            runner_lines.append(f"entry_ok = {entry_point!r} in globals() and callable(globals()[{entry_point!r}])")
+            runner_lines.append(
+                f"_harness_entry_ok = {entry_point!r} in globals() and callable(globals()[{entry_point!r}])"
+            )
 
         for idx, test_stmt in enumerate(tests):
+            indented_stmt = textwrap.indent(test_stmt.strip("\n"), "    ")
             runner_lines.extend(
                 [
                     "try:",
-                    f"    {test_stmt}",
-                    f"    results.append((True, ''))",
-                    "except Exception as e:",
-                    f"    results.append((False, f'Test {idx + 1} failed: {{type(e).__name__}}: {{e}}'))",
+                    indented_stmt,
+                    "    _harness_results.append((True, ''))",
+                    "except Exception as _harness_e:",
+                    f"    _harness_results.append((False, f'Test {idx + 1} failed: {{type(_harness_e).__name__}}: {{_harness_e}}'))",
                 ]
             )
-        runner_lines.append("print('__HARNESS_RL_RESULT__' + json.dumps({'entry_ok': entry_ok, 'results': results}))")
+        runner_lines.append(
+            "print('__HARNESS_RL_RESULT__' + _harness_json.dumps({'entry_ok': _harness_entry_ok, 'results': _harness_results}))"
+        )
         script = "\n".join(runner_lines)
 
         with tempfile.TemporaryDirectory(prefix="harness_rl_code_") as tmpdir:
@@ -142,8 +148,12 @@ class CodeVerifier(BaseVerifier):
                 failure_tags.append("test_failed")
                 feedback_parts.append(msg)
 
-        # Partial credit: 0.15 syntax + 0.10 entry_point + 0.75 tests
-        total = 0.15 + (0.10 if entry_ok else 0.0) + 0.75 * test_ratio
+        # Partial credit: 0.15 syntax + 0.10 entry_point + 0.75 tests (with dynamic rubric weights)
+        weights = rubric_weights or {}
+        w_syn = 0.15 + weights.get("syntax_error", 0.0)
+        w_entry = 0.10 + weights.get("missing_entry_point", 0.0)
+        w_tests = 0.75 + weights.get("test_failed", 0.0)
+        total = (w_syn * 1.0 + w_entry * (1.0 if entry_ok else 0.0) + w_tests * test_ratio) / (w_syn + w_entry + w_tests)
         passed = entry_ok and n_passed == len(tests) and len(tests) > 0
 
         return RewardResult(

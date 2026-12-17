@@ -29,8 +29,18 @@ def extract_boxed(text: str) -> Optional[str]:
 
 def _parse_number(text: str) -> Optional[float]:
     cleaned = text.replace(",", "").replace(" ", "").strip()
-    # Strip trailing units like ms, GB, MB, %
-    m = re.search(r"[-+]?\d+(?:\.\d+)?", cleaned)
+    # Support LaTeX fractions like \frac{a}{b} or \dfrac{a}{b}
+    frac_tex = re.search(r"\\d?frac\{([-+]?\d+(?:\.\d+)?)\}\{([-+]?\d+(?:\.\d+)?)\}", cleaned)
+    if frac_tex:
+        num, den = float(frac_tex.group(1)), float(frac_tex.group(2))
+        return (num / den) if den != 0.0 else None
+    # Support plain fractions like 3/4
+    frac_plain = re.fullmatch(r"([-+]?\d+(?:\.\d+)?)/([-+]?\d+(?:\.\d+)?)", cleaned)
+    if frac_plain:
+        num, den = float(frac_plain.group(1)), float(frac_plain.group(2))
+        return (num / den) if den != 0.0 else None
+    # Support scientific notation and strip trailing units like ms, GB, MB, %
+    m = re.search(r"[-+]?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?", cleaned)
     if not m:
         return None
     try:
@@ -136,7 +146,15 @@ class ExactVerifier(BaseVerifier):
         norm_exp = expected if case_sensitive else expected.lower()
         norm_cand = candidate.strip() if case_sensitive else candidate.strip().lower()
 
-        is_correct = norm_cand == norm_exp or (not has_boxed and norm_exp in norm_cand)
+        if norm_cand == norm_exp:
+            is_correct = True
+        elif not has_boxed and norm_exp:
+            if norm_exp.isascii() and norm_exp.isalnum():
+                is_correct = re.search(rf"\b{re.escape(norm_exp)}\b", norm_cand) is not None
+            else:
+                is_correct = norm_exp in norm_cand
+        else:
+            is_correct = False
         if not is_correct:
             failure_tags.append("wrong_answer")
             feedback_parts.append(f"Expected '{expected}', got '{candidate[:60]}'.")

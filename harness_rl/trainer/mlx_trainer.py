@@ -281,7 +281,9 @@ class MLXHarnessRLTrainer:
         clipped_grads, _ = optim.clip_grad_norm(acc_grads, max_norm=self.cfg.grpo.max_grad_norm)
         self.optimizer.update(self.model, clipped_grads)
         mx.eval(self.model.parameters(), self.optimizer.state)
-        mx.clear_cache()
+        clear_cache_fn = getattr(mx, "clear_cache", None) or getattr(getattr(mx, "metal", None), "clear_cache", None)
+        if callable(clear_cache_fn):
+            clear_cache_fn()
 
         metrics = StepMetrics(
             step=step,

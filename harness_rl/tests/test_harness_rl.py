@@ -159,3 +159,164 @@ def test_harness_evolver_guidance_and_sampling(tmp_path: Path):
     mem.save_harness_state(1, evolver.stats, evolver.current_rubric_weights(), dict(evolver.failure_counts))
     assert (tmp_path / "rollouts.jsonl").exists()
     assert (tmp_path / "harness_state.json").exists()
+
+
+def test_code_verifier_edge_cases():
+    from harness_rl.verifiers.code_verifier import CodeVerifier
+
+    verifier = CodeVerifier(timeout_sec=0.5)
+
+    # 1. User code shadowing `json` / `results` + multi-line test statement
+    task = Task(
+        task_id="code_edge_1",
+        domain="code",
+        prompt="write add",
+        verifier={
+            "type": "code",
+            "entry_point": "add",
+            "tests": [
+                "x = add(2, 3)\nassert x == 5",
+                "assert add(-1, 1) == 0",
+            ],
+        },
+    )
+    tricky_code = "json = 123\nresults = 'oops'\ndef add(a, b):\n    return a + b\n"
+    res = verifier.verify(task, tricky_code)
+    assert res.passed is True
+    assert math.isclose(res.total, 1.0, abs_tol=1e-6)
+
+    # 2. Timeout protection
+    timeout_task = Task(
+        task_id="code_timeout",
+        domain="code",
+        prompt="loop",
+        verifier={"type": "code", "entry_point": "f", "tests": ["f()"]},
+    )
+    res_to = verifier.verify(timeout_task, "def f():\n    while True:\n        pass\n")
+    assert res_to.passed is False
+    assert "timeout" in res_to.failure_tags
+
+    # 3. Dynamic rubric_weights lowers score when test_failed is boosted
+    bad_res_base = verifier.verify(task, "def add(a, b):\n    return 0\n")
+    bad_res_weighted = verifier.verify(task, "def add(a, b):\n    return 0\n", rubric_weights={"test_failed": 0.5})
+    assert bad_res_weighted.total < bad_res_base.total
+
+
+def test_math_fractions_scientific_and_exact_word_boundary():
+    engine = build_reward_engine()
+
+    t_frac = Task(
+        task_id="m_frac",
+        domain="math",
+        prompt="1/2",
+        verifier={"type": "math", "expected": 0.5, "tolerance": 1e-4},
+    )
+    assert engine.evaluate(t_frac, r"结果是 \boxed{\frac{1}{2}}").passed is True
+    assert engine.evaluate(t_frac, r"\boxed{1/2}").passed is True
+
+    t_sci = Task(
+        task_id="m_sci",
+        domain="math",
+        prompt="sci",
+        verifier={"type": "math", "expected": 0.0015, "tolerance": 1e-6},
+    )
+    assert engine.evaluate(t_sci, r"\boxed{1.5e-3}").passed is True
+
+    t_exact = Task(
+        task_id="e_no",
+        domain="logic",
+        prompt="yes or no",
+        verifier={"type": "exact", "expected": "no", "require_boxed": False},
+    )
+    assert engine.evaluate(t_exact, "This is not applicable.").passed is False
+    assert engine.evaluate(t_exact, "The answer is no.").passed is True
+
+
+def test_json_verifier_bool_vs_int_and_nested_checks():
+    engine = build_reward_engine()
+    task = Task(
+        task_id="j_nested",
+        domain="json",
+        prompt="nested",
+        verifier={
+            "type": "json",
+            "strict_only_json": True,
+            "required_keys": ["count", "meta"],
+            "types": {"count": "int", "meta": "dict"},
+            "nested_checks": {"meta.tags_contains": ["a", "b"], "meta.ok": True},
+        },
+    )
+    # bool must NOT satisfy int
+    res_bool = engine.evaluate(task, '{"count": true, "meta": {"tags": ["a", "b"], "ok": true}}')
+    assert res_bool.passed is False
+    assert "type_mismatch" in res_bool.failure_tags
+
+    res_ok = engine.evaluate(task, '{"count": 2, "meta": {"tags": ["a", "b", "c"], "ok": true}}')
+    assert res_ok.passed is True
+    assert math.isclose(res_ok.total, 1.0, abs_tol=1e-6)
+
+
+def test_composite_reward_with_mock_local_judge(monkeypatch):
+    import json as _json
+    from harness_rl.config import JudgeConfig
+    from harness_rl.verifiers import build_reward_engine
+
+    class _DummyResp:
+        def __init__(self, payload: dict, status: int = 200):
+            self._data = _json.dumps(payload).encode("utf-8")
+            self.status = status
+
+        def read(self):
+            return self._data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    monkeypatch.setattr(
+        "urllib.request.urlopen",
+        lambda req, timeout=15.0: _DummyResp(
+            {"choices": [{"message": {"content": '{"score": 0.5, "critique": "good format"}'}}]}
+        ),
+    )
+
+    cfg = JudgeConfig(enabled=True, rule_weight=0.8, judge_weight=0.2)
+    engine = build_reward_engine(cfg)
+    task = Task(
+        task_id="m_judge",
+        domain="math",
+        prompt="1+1",
+        verifier={"type": "math", "expected": 2},
+        rubrics=["清晰作答"],
+    )
+    res = engine.evaluate(task, r"\boxed{2}")
+    assert res.passed is True
+    assert math.isclose(res.total, 0.8 * 1.0 + 0.2 * 0.5, abs_tol=1e-6)
+    assert res.components["local_judge"] == 0.5
+
+
+def test_disable_lora_scales_restores_on_exception():
+    from harness_rl.trainer.grpo import disable_lora_scales
+
+    class _FakeLoRA:
+        def __init__(self, scale: float):
+            self.lora_a = object()
+            self.lora_b = object()
+            self.scale = scale
+
+    class _FakeModel:
+        def __init__(self):
+            self.l1 = _FakeLoRA(2.0)
+            self.l2 = _FakeLoRA(4.0)
+
+        def named_modules(self):
+            return [("l1", self.l1), ("l2", self.l2)]
+
+    m = _FakeModel()
+    with pytest.raises(RuntimeError):
+        with disable_lora_scales(m):
+            assert m.l1.scale == 0.0 and m.l2.scale == 0.0
+            raise RuntimeError("boom")
+    assert m.l1.scale == 2.0 and m.l2.scale == 4.0
