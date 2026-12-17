@@ -209,30 +209,189 @@ async function loadAssets() {
 
 function renderSimpleMarkdown(mdText, baseDirUrl) {
   const esc = (s) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  let html = esc(mdText);
-  // 代码块
-  html = html.replace(/```[\w-]*\n([\s\S]*?)```/g, (_, code) => `<pre><code>${code}</code></pre>`);
-  // 标题
-  html = html.replace(/^####\s+(.+)$/gm, "<h4>$1</h4>");
-  html = html.replace(/^###\s+(.+)$/gm, "<h3>$1</h3>");
-  html = html.replace(/^##\s+(.+)$/gm, "<h2>$1</h2>");
-  html = html.replace(/^#\s+(.+)$/gm, "<h1>$1</h1>");
-  // 引用
-  html = html.replace(/^&gt;\s+(.+)$/gm, "<blockquote>$1</blockquote>");
-  // 图片（相对路径自动拼到当前目录）
-  html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
-    const resolved = /^https?:\/\/|^\//.test(src) ? src : `${baseDirUrl}/${src.replace(/^\.\//, "")}`;
-    return `<img src="${resolved}" alt="${alt}" />`;
-  });
-  // 链接、粗体、行内代码
-  html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
-  html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
-  // 列表与段落
-  html = html.replace(/^\s*[-*]\s+(.+)$/gm, "<li>$1</li>");
-  html = html.replace(/\n{2,}/g, "<br/><br/>").replace(/\n/g, "<br/>");
-  return html;
+    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+  const renderInline = (raw) => {
+    const codeSpans = [];
+    let s = esc(raw).replace(/`([^`]+)`/g, (_, code) => {
+      const idx = codeSpans.length;
+      codeSpans.push(`<code>${code}</code>`);
+      return `\u0000CODE${idx}\u0000`;
+    });
+    // 图片（相对路径自动拼到当前目录）
+    s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => {
+      const resolved = /^https?:\/\/|^\//.test(src) ? src : `${baseDirUrl}/${src.replace(/^\.\//, "")}`;
+      return `<img src="${resolved}" alt="${alt}" />`;
+    });
+    // 链接
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    // 粗体、斜体、删除线
+    s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+    s = s.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+    s = s.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+    return s.replace(/\u0000CODE(\d+)\u0000/g, (_, idx) => codeSpans[Number(idx)]);
+  };
+
+  const splitTableRow = (line) => {
+    let trimmed = line.trim();
+    if (trimmed.startsWith("|")) trimmed = trimmed.slice(1);
+    if (trimmed.endsWith("|") && !trimmed.endsWith("\\|")) trimmed = trimmed.slice(0, -1);
+    const cells = [];
+    let cur = "";
+    for (let i = 0; i < trimmed.length; i++) {
+      if (trimmed[i] === "\\" && trimmed[i + 1] === "|") {
+        cur += "|";
+        i++;
+      } else if (trimmed[i] === "|") {
+        cells.push(cur.trim());
+        cur = "";
+      } else {
+        cur += trimmed[i];
+      }
+    }
+    cells.push(cur.trim());
+    return cells;
+  };
+
+  const isTableSep = (line) => {
+    const t = line.trim();
+    if (!t.includes("|")) return false;
+    const cells = splitTableRow(t);
+    return cells.length > 0 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+  };
+
+  const parseAlign = (cell) => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    return "left";
+  };
+
+  const lines = mdText.replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // 空行
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
+
+    // 围栏代码块
+    const fenceMatch = line.match(/^(`{3,}|~{3,})\s*([\w-]*)\s*$/);
+    if (fenceMatch) {
+      const fence = fenceMatch[1][0];
+      const fenceLen = fenceMatch[1].length;
+      const lang = fenceMatch[2] ? ` class="lang-${esc(fenceMatch[2])}"` : "";
+      const codeLines = [];
+      i++;
+      while (i < lines.length && !new RegExp(`^${fence}{${fenceLen},}\\s*$`).test(lines[i])) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      if (i < lines.length) i++;
+      out.push(`<pre><code${lang}>${esc(codeLines.join("\n"))}</code></pre>`);
+      continue;
+    }
+
+    // 标题 h1-h6
+    const hMatch = line.match(/^(#{1,6})\s+(.+?)\s*#*$/);
+    if (hMatch) {
+      const level = hMatch[1].length;
+      out.push(`<h${level}>${renderInline(hMatch[2])}</h${level}>`);
+      i++;
+      continue;
+    }
+
+    // 水平分割线
+    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(line)) {
+      out.push("<hr />");
+      i++;
+      continue;
+    }
+
+    // GFM 表格（表头行 + 分隔行）
+    if (line.includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1])) {
+      const headers = splitTableRow(line);
+      const aligns = splitTableRow(lines[i + 1]).map(parseAlign);
+      i += 2;
+      const rows = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        rows.push(splitTableRow(lines[i]));
+        i++;
+      }
+      const thead = headers
+        .map((h, idx) => `<th style="text-align:${aligns[idx] || "left"}">${renderInline(h)}</th>`)
+        .join("");
+      const tbody = rows
+        .map((r) => {
+          const tds = headers
+            .map((_, idx) => `<td style="text-align:${aligns[idx] || "left"}">${renderInline(r[idx] || "")}</td>`)
+            .join("");
+          return `<tr>${tds}</tr>`;
+        })
+        .join("");
+      out.push(`<div class="md-table-wrap"><table><thead><tr>${thead}</tr></thead><tbody>${tbody}</tbody></table></div>`);
+      continue;
+    }
+
+    // 引用块
+    if (/^\s*>\s?/.test(line)) {
+      const qLines = [];
+      while (i < lines.length && /^\s*>\s?/.test(lines[i])) {
+        qLines.push(lines[i].replace(/^\s*>\s?/, ""));
+        i++;
+      }
+      out.push(`<blockquote>${qLines.map(renderInline).join("<br/>")}</blockquote>`);
+      continue;
+    }
+
+    // 无序列表
+    if (/^\s*[-*+]\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*[-*+]\s+/, ""))}</li>`);
+        i++;
+      }
+      out.push(`<ul>${items.join("")}</ul>`);
+      continue;
+    }
+
+    // 有序列表
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items = [];
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        items.push(`<li>${renderInline(lines[i].replace(/^\s*\d+\.\s+/, ""))}</li>`);
+        i++;
+      }
+      out.push(`<ol>${items.join("")}</ol>`);
+      continue;
+    }
+
+    // 普通段落
+    const pLines = [];
+    while (
+      i < lines.length &&
+      lines[i].trim() &&
+      !/^(`{3,}|~{3,})/.test(lines[i]) &&
+      !/^#{1,6}\s+/.test(lines[i]) &&
+      !/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(lines[i]) &&
+      !/^\s*>\s?/.test(lines[i]) &&
+      !/^\s*[-*+]\s+/.test(lines[i]) &&
+      !/^\s*\d+\.\s+/.test(lines[i]) &&
+      !(lines[i].includes("|") && i + 1 < lines.length && isTableSep(lines[i + 1]))
+    ) {
+      pLines.push(lines[i]);
+      i++;
+    }
+    out.push(`<p>${pLines.map(renderInline).join("<br/>")}</p>`);
+  }
+
+  return out.join("\n");
 }
 
 async function openAssetModal(item) {
