@@ -9,7 +9,7 @@ SCRIPT_SYSTEM = """你是资深剧情短视频编剧，精通短片创作和AI�
 1. 黄金三秒：第一个镜头必须有视觉或情绪钩子，禁止缓慢铺垫。
 2. 角色克制：主要角色2-3个，每人有鲜明外观特征和记忆点。
 3. 外观锁定：每个角色必须有完整外观描述（年龄/发型发色/服装配色/配饰/体态/气质），一段话说全，用于AI视频生成时的角色一致性。
-4. 分镜节奏：每段10秒，包含场景建立(2-3s) + 人物表演+对白(5-7s)，动作与对白对应。
+4. 分镜节奏：每段建议 6 秒（高潮镜头可 8 秒），包含场景建立(0-2s) + 人物表演与对白(2-6s)，动作具体且有明确运镜，避免10秒单镜过长导致画面漂移。
 5. 对白自然：通过自然对话推进故事和表达主题，不用旁白说教；对白要简短有力，每句不超20字。
 6. 哲思融入：主题哲理通过角色对话和故事结局自然展现。
 7. 视觉先行：动作描写要具体到"人物表情变化、肢体动作、镜头运动"，便于AI视频生成。
@@ -37,12 +37,14 @@ SCRIPT_SYSTEM = """你是资深剧情短视频编剧，精通短片创作和AI�
     {
       "index": 1,
       "title": "镜头标题（情绪节拍）",
+      "camera": "景别与运镜（如：中景缓推至近景特写 / 广角建立后缓慢横摇 / 低角度跟拍 / 固定机位特写）",
       "scene": "场景地点+光线+环境细节",
+      "duration": 6,
       "characters": ["出场角色名"],
       "action": "详细画面动作描述：人物动作、表情变化、肢体语言，必须包含对白时的表演（如"微微一笑说道""转头望向远方平静地说""仰头大笑"），以及镜头运动方式",
       "emotion": "情绪（孤独/轻松/紧张/豁达/顿悟/豪迈）",
       "dialogues": [
-        {"character": "角色名", "text": "对白内容（简短有力）", "start_offset": 3.0}
+        {"character": "角色名", "text": "对白内容（简短有力）", "start_offset": 2.0}
       ]
     }
   ]
@@ -293,7 +295,7 @@ def generate_script(concept, num_shots, style, ratio, resolution, settings,
 美术画风（必须严格遵守，所有人物与画面均为此画风的非真人形象，不得出现真人实拍/写实人像质感）：
 {art_anchor}
 画面比例：{ratio}，分辨率：{resolution}
-请生成{num_shots}个分镜，每个分镜时长10秒，总时长约{num_shots*10}秒。
+请生成{num_shots}个分镜，每个分镜建议时长 6 秒（节奏紧凑、适合 Seedance 稳定出片；高潮镜头可 8 秒），总时长约{num_shots*6}秒。
 注意：
 - 对白start_offset要合理，第一个对白从2-3秒后开始（先让观众看到场景和人物）
 - 相邻镜头场景过渡要自然（外景→内景、昼→夜等变化要合理）
@@ -409,35 +411,77 @@ def generate_shot(user_prompt, context, settings):
     return data
 
 def build_shot_prompts(script_data):
-    """Build final video generation prompt for each shot, with style anchor + character appearance lock."""
+    """Build concise, Seedance-optimized timeline prompt with explicit image-index binding."""
+    import os as _os
     from artstyles import sanitize_nonreal
+
     art_anchor = script_data.get("art_anchor", "")
     style_anchor = sanitize_nonreal(script_data.get("style_anchor", ""))
-    char_map = {c["name"]: sanitize_nonreal(c.get("appearance", ""))
-                for c in script_data.get("characters", [])}
+    char_objs = {c["name"]: c for c in script_data.get("characters", [])}
     shots = script_data.get("shots", [])
-    prompts = []
+
     for shot in shots:
-        chars_desc = []
+        dur = int(shot.get("duration") or 6)
+        camera = (shot.get("camera") or "").strip()
+        scene = (shot.get("scene") or "").strip()
+        action = (shot.get("action") or "").strip()
+        emotion = (shot.get("emotion") or "自然").strip()
+
+        # 1. 显式绑定图片索引（对齐 generator.py 的 first_frame + reference_image 顺序）
+        img_idx = 1
+        img_bindings: list[str] = []
+        kf = shot.get("keyframe_image", "")
+        if kf and _os.path.exists(kf):
+            img_bindings.append(f"首帧构图与场景严格以图片{img_idx}为基准")
+            img_idx += 1
+
+        char_notes: list[str] = []
         for cn in shot.get("characters", []):
-            app = char_map.get(cn, "")
-            if app:
-                chars_desc.append(f"{cn}（{app}）")
-        char_str = "；".join(chars_desc)
-        dialogue_desc = ""
-        for d in shot.get("dialogues", []):
-            dialogue_desc += f'{d["character"]}说{d["text"]}时表情生动口型自然，' 
+            cobj = char_objs.get(cn, {})
+            ri = cobj.get("ref_image", "")
+            tag = (cobj.get("tag") or "").strip()
+            app = sanitize_nonreal(cobj.get("appearance", ""))
+            if ri and _os.path.exists(ri):
+                img_bindings.append(f"图片{img_idx}为角色{cn}" + (f"（{tag}）" if tag else ""))
+                img_idx += 1
+            elif app:
+                # 无参考图时保留精简外观描述，避免 500 字堆砌稀释注意力
+                char_notes.append(f"{cn}（{app[:56]}）")
+
+        # 2. 构造 Seedance 友好的时间轴节拍（0-2s 建立 → 2-dur s 核心动作与原生对白）
+        dialogues = [d for d in shot.get("dialogues", []) if (d.get("text") or "").strip()]
+        t_mid = min(2, max(1, dur // 3))
+        if dialogues:
+            dl_parts = []
+            for d in dialogues:
+                off = float(d.get("start_offset") or t_mid)
+                off = min(max(0.5, off), max(1.0, dur - 1.5))
+                dl_parts.append(
+                    f"第{off:.1f}秒，{d['character']}以{emotion}语气自然说出：「{d['text'].strip()}」"
+                )
+            timeline = (
+                f"0-{t_mid}秒：{scene}，{camera or '平稳推进构图'}；"
+                f"{t_mid}-{dur}秒：{action}；" + "；".join(dl_parts)
+            )
+        else:
+            timeline = (
+                f"0-{t_mid}秒：{scene}，{camera or '镜头平稳建立场景'}；"
+                f"{t_mid}-{dur}秒：{action}"
+            )
+
+        # 3. 精简组装（总长控制在 Seedance 黄金注意力区间 ~150-280 字）
+        style_head = art_anchor
+        if style_anchor and style_anchor not in art_anchor:
+            style_head = f"{art_anchor}，{style_anchor[:70]}" if art_anchor else style_anchor[:90]
+
         parts = [
-            art_anchor,
-            style_anchor,
-            char_str,
-            f"场景：{shot['scene']}",
-            f"画面：{shot['action']}",
-            f"{dialogue_desc}情绪氛围：{shot.get('emotion','自然')}",
+            style_head,
+            "，".join(img_bindings),
+            "；".join(char_notes),
+            timeline,
+            f"整体情绪氛围：{emotion}，画面稳定无闪烁变形，电影级光影质感",
         ]
-        prompt = "。".join(x for x in parts if x) + "。"
-        prompts.append(prompt)
-        shot["prompt"] = prompt
+        shot["prompt"] = "。".join(x for x in parts if x) + "。"
     return shots
 
 def d_action_hint(char, action):

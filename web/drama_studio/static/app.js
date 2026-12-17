@@ -839,13 +839,29 @@ function closeLightbox() {
   $('#lightbox')?.classList.remove('open');
 }
 
+const CAMERA_PRESETS = [
+  '中景缓推至近景特写',
+  '广角建立后缓慢横摇',
+  '低角度仰拍跟拍',
+  '360度环绕运镜',
+  '固定机位人物特写',
+  '过肩双人对话镜头',
+];
+
 // 分镜
 function viewShots(p) {
   const chars = p.script.characters || [];
+  const kfReady = (p.shots || []).filter(s => s.keyframe_image).length;
   return `
     <div class="panel-title" style="padding:0 2px">
-      <h3>🎬 分镜脚本（可编辑场景/动作/对白，成片保留视频原始声音）</h3>
-      <button class="btn violet sm" id="addShotBtn">➕ 添加镜头</button>
+      <h3>🎬 分镜脚本（Seedance 时间轴 Prompt · 支持先出首帧再图生视频）</h3>
+      <div class="shot-tools">
+        <button class="ghost-btn sm" id="genAllKfBtn">🖼 批量生成首帧 (${kfReady}/${p.shots.length})</button>
+        <button class="btn violet sm" id="addShotBtn">➕ 添加镜头</button>
+      </div>
+    </div>
+    <div class="seedance-tip">
+      <div>✨ <b>Seedance 出片提效建议：</b>单镜推荐 <b>5–8 秒</b>；先点「生成首帧」锁定构图与场景，再生成视频（自动走 <code>first_frame</code> I2V + 角色参考图），可大幅减少漂移与废片。</div>
     </div>
     ${p.shots.map((s, i) => {
       const idx = i + 1;
@@ -855,15 +871,32 @@ function viewShots(p) {
           <h4><span class="shot-idx">${idx}</span>
             <button type="button" class="drag-handle" data-drag title="按住拖动排序">⠿</button>
             <input data-f="title" value="${esc(s.title)}"
-              style="background:transparent;border:none;color:inherit;font:inherit;font-weight:700;width:220px;outline:none" />
+              style="background:transparent;border:none;color:inherit;font:inherit;font-weight:700;width:240px;outline:none" />
           </h4>
           ${shotBadge(s.video_file && s.status === 'pending' ? 'done' : s.status)}
         </div>
-        <div class="grid-2">
-          <label class="field"><span>场景</span><textarea data-f="scene" rows="2">${esc(s.scene)}</textarea></label>
-          <label class="field"><span>动作 / 镜头运动</span><textarea data-f="action" rows="2">${esc(s.action)}</textarea></label>
-          <label class="field"><span>情绪</span><input data-f="emotion" value="${esc(s.emotion)}" /></label>
-          <label class="field"><span>时长(秒)</span><input data-f="duration" type="number" min="4" max="10" value="${s.duration || 10}" /></label>
+        <div class="shot-top-grid">
+          <div class="kf-box">
+            ${s.keyframe_image
+              ? `<img src="${s.keyframe_image}" alt="镜头${idx}首帧" data-preview="${s.keyframe_image}" data-name="镜头 ${idx} 首帧 · ${esc(s.title)}" title="点击放大预览首帧" />
+                 <span class="kf-tag">✓ I2V 首帧已锁</span>`
+              : `<div class="kf-empty"><span class="ic">🖼</span>未生成首帧<br/>可先出图再生成视频</div>`}
+          </div>
+          <div>
+            <div class="grid-2">
+              <label class="field"><span>场景</span><textarea data-f="scene" rows="2">${esc(s.scene)}</textarea></label>
+              <label class="field"><span>动作 / 表演细节</span><textarea data-f="action" rows="2">${esc(s.action)}</textarea></label>
+              <label class="field"><span>情绪</span><input data-f="emotion" value="${esc(s.emotion)}" /></label>
+              <label class="field"><span>时长(秒，推荐 5-8s)</span><input data-f="duration" type="number" min="4" max="10" value="${s.duration || 6}" /></label>
+            </div>
+            <label class="field" style="margin-bottom:8px">
+              <span>景别与运镜（Seedance 运镜指令）</span>
+              <input data-f="camera" value="${esc(s.camera || '')}" placeholder="例如：中景缓推至近景特写" />
+              <div class="cam-chips">
+                ${CAMERA_PRESETS.map(cp => `<button type="button" class="cam-chip" data-cam-preset="${esc(cp)}">+ ${cp}</button>`).join('')}
+              </div>
+            </label>
+          </div>
         </div>
         <div class="field">
           <span>出场角色</span>
@@ -874,18 +907,20 @@ function viewShots(p) {
           </div>
         </div>
         <div class="field">
-          <span>对白</span>
+          <span>对白（原生音画同步按时间点触发）</span>
           <div class="dialogues">
             ${(s.dialogues || []).map(d => dialogueRow(d, chars)).join('')}
           </div>
           <button type="button" class="ghost-btn sm" data-add-dialogue style="margin-top:6px;align-self:flex-start">➕ 添加对白</button>
         </div>
         <div class="prompt-box">
-          <b>视频 Prompt：</b>${esc(s.prompt || '保存后自动生成')}
+          <b>Seedance 视频 Prompt：</b>${esc(s.prompt || '保存后自动生成')}
         </div>
         <div class="shot-tools" style="margin-top:16px">
           <button class="btn primary sm" data-save>💾 保存镜头</button>
-          <button class="ghost-btn sm" data-video>🎥 ${s.video_file ? '重新生成视频' : '生成视频'}</button>
+          <button class="ghost-btn sm" data-kf>🖼 ${s.keyframe_image ? '重绘首帧' : '生成首帧'}</button>
+          <button class="ghost-btn sm" data-video>🎥 ${s.video_file ? '重新生成视频' : '生成视频'}${s.keyframe_image ? ' (I2V)' : ''}</button>
+          <button class="ghost-btn sm" data-video-mute title="关闭 Seedance 原声，适合外挂配音/纯配乐">🔇 生成静音版</button>
           <button class="ghost-btn sm danger-text" data-del>🗑 删除镜头</button>
         </div>
       </div>`;
@@ -1060,11 +1095,23 @@ function bindShots() {
   const p = state.project;
 
   $('#addShotBtn')?.addEventListener('click', () => openAddShotModal());
+  $('#genAllKfBtn')?.addEventListener('click', () => triggerJob(
+    'keyframe', { scope: 'all', force: false }, '批量生成首帧关键帧已提交'
+  ));
 
   $$('.shot-card').forEach(card => {
     const i = +card.dataset.shot;
 
     $$('.chip', card).forEach(chip => chip.onclick = () => chip.classList.toggle('on'));
+    $$('[data-cam-preset]', card).forEach(btn => {
+      btn.onclick = () => {
+        const inp = $('[data-f="camera"]', card);
+        if (inp) {
+          inp.value = btn.dataset.camPreset;
+          inp.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+    });
 
     // 拖拽排序：仅从手柄起拖；有未保存修改时阻止
     const dragHandle = $('[data-drag]', card);
@@ -1146,6 +1193,7 @@ function bindShots() {
     $('[data-save]', card).onclick = async () => {
       const body = {
         title: $('[data-f="title"]', card).value,
+        camera: ($('[data-f="camera"]', card)?.value || '').trim(),
         scene: $('[data-f="scene"]', card).value,
         action: $('[data-f="action"]', card).value,
         emotion: $('[data-f="emotion"]', card).value,
@@ -1161,20 +1209,40 @@ function bindShots() {
         state.project = await api(`/api/projects/${p.id}/shots/${i + 1}`, {
           method: 'PUT', body: JSON.stringify(body),
         });
-        toast('镜头已保存，prompt 已重建', 'ok');
+        toast('镜头已保存，Seedance Prompt 已重建', 'ok');
         clearDirty();
         renderWorkspace();
       } catch (e) { toast(e.message, 'err'); }
     };
 
+    $('[data-kf]', card)?.addEventListener('click', () => askFeedback({
+      title: `🖼 ${p.shots[i].keyframe_image ? '重绘' : '生成'}镜头 ${i + 1} 首帧关键帧`,
+      hint: '先出 2K 分镜静帧图确认构图与光影，满意后再生成视频可大幅提升 Seedance 稳定度。',
+      placeholder: '例如：人物改为侧脸特写；背景换成雨夜霓虹；光线更温暖…（留空按分镜自动出图）',
+      kind: 'keyframe',
+      options: { scope: 'shot', shot: i + 1 },
+      okMsg: '首帧图生成中',
+    }));
+
     $('[data-video]', card).onclick = () => askFeedback({
-      title: `🎥 重新生成镜头 ${i + 1} 视频`,
-      hint: '反馈会追加到该镜头的视频生成 prompt；角色外观保持一致。',
-      placeholder: '例如：镜头再拉近一些；改成夜晚；雨下大一点；人物表情再激动…',
+      title: `🎥 ${p.shots[i].video_file ? '重新生成' : '生成'}镜头 ${i + 1} 视频`,
+      hint: p.shots[i].keyframe_image
+        ? '已检测到首帧图，将自动以 Seedance I2V（first_frame）+ 角色参考图模式生成，并保留历史 Take 供 A/B 对比。'
+        : '反馈会追加到该镜头的视频生成 prompt；角色外观保持一致。',
+      placeholder: '例如：镜头再拉近一些；动作慢一点；人物表情再激动…',
       kind: 'video',
-      options: { scope: 'shot', shot: i + 1, force: !!p.shots[i].video_file },
+      options: { scope: 'shot', shot: i + 1, force: !!p.shots[i].video_file, generate_audio: true },
       okMsg: '视频生成中',
     });
+
+    $('[data-video-mute]', card)?.addEventListener('click', () => askFeedback({
+      title: `🔇 生成镜头 ${i + 1} 静音视频`,
+      hint: '关闭 Seedance 原生音频（generate_audio=false），适合后期使用外挂配音或纯 BGM。',
+      placeholder: '可选调整反馈…',
+      kind: 'video',
+      options: { scope: 'shot', shot: i + 1, force: true, generate_audio: false },
+      okMsg: '静音视频生成中',
+    }));
 
     $('[data-del]', card).onclick = async () => {
       if (!await confirmBox('删除该镜头？', '删除后后续镜头序号将前移，对应素材文件会保留在磁盘上。')) return;
@@ -1186,36 +1254,58 @@ function bindShots() {
   });
 }
 
-// 视频片段（统一卡片高度、固定纵横比容器、首帧预加载 + 放大弹窗）
+// 视频片段（迷你时间轴 + 首帧预览 + Take A/B 切换 + 放大弹窗）
 function viewSegments(p) {
   const ratio = (p.ratio || '16:9').replace(':', ' / ');
   const [rw, rh] = ratio.split('/').map(Number);
   const cols = rw < rh
     ? 'repeat(auto-fill, minmax(240px, 1fr))'
     : 'repeat(auto-fill, minmax(320px, 1fr))';
+  const totalSec = (p.shots || []).reduce((acc, s) => acc + (+s.duration || 6), 0);
   return `
     <div class="panel-title" style="padding:0 2px">
-      <h3>🎥 视频片段</h3>
+      <h3>🎥 视频片段 <span class="muted" style="font-weight:400;font-size:13px">（共 ${p.shots.length} 镜 · 预计 ${totalSec}s）</span></h3>
       <button class="btn primary sm" id="genAllSeg">🎥 全部生成片段</button>
     </div>
-    <div class="seg-grid" style="--shot-ratio:${ratio};grid-template-columns:${cols}">
+    <div class="timeline-strip">
       ${p.shots.map((s, i) => `
-        <div class="seg-card">
+        <div class="tl-item ${s.video_file ? 'done' : s.keyframe_image ? 'kf' : ''}" data-scroll-seg="${i}" title="点击定位镜头 ${i + 1}">
+          <div class="tl-head"><span>#${i + 1}</span><span>${s.duration || 6}s</span></div>
+          <div class="tl-title">${esc(s.title || '未命名')}</div>
+        </div>`).join('')}
+    </div>
+    <div class="seg-grid" style="--shot-ratio:${ratio};grid-template-columns:${cols}">
+      ${p.shots.map((s, i) => {
+        const takes = s.takes || [];
+        const activeIdx = typeof s.active_take === 'number' ? s.active_take : (takes.length - 1);
+        return `
+        <div class="seg-card" id="segCard_${i}">
           <div class="seg-media">
             ${s.video_file
               ? `<video controls preload="metadata" playsinline src="${s.video_file}#t=0.1" data-seg-zoom="${esc(s.video_file)}" data-seg-title="镜头 ${i + 1} · ${esc(s.title)}"></video>
                  <button class="seg-zoom-btn" data-seg-zoom="${esc(s.video_file)}" data-seg-title="镜头 ${i + 1} · ${esc(s.title)}" title="放大观看">⤢</button>`
-              : `<div class="seg-empty"><span style="font-size:32px">🎞</span><span>镜头 ${i + 1} 尚未生成</span></div>`}
+              : s.keyframe_image
+                ? `<img src="${s.keyframe_image}" alt="首帧" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.85" data-preview="${s.keyframe_image}" data-name="镜头 ${i + 1} 首帧" />
+                   <span class="kf-tag">✓ 首帧已就绪 · 待出视频</span>`
+                : `<div class="seg-empty"><span style="font-size:32px">🎞</span><span>镜头 ${i + 1} 尚未生成</span></div>`}
           </div>
           <div class="seg-meta">
             <h5><span title="镜头 ${i + 1} · ${esc(s.title)}">镜头 ${i + 1} · ${esc(s.title)}</span>${shotBadge(s.status)}</h5>
-            <div class="seg-desc">${esc(s.scene || s.action || '点击生成该分镜视频片段')}</div>
+            <div class="seg-desc">${esc(s.camera ? `[${s.camera}] ` : '')}${esc(s.scene || s.action || '点击生成该分镜视频片段')}</div>
+            ${takes.length > 1 ? `
+              <div class="take-bar">
+                ${takes.map((tk, ti) => `
+                  <button class="take-pill ${ti === activeIdx ? 'on' : ''}" data-pick-take="${i}:${ti}" title="${esc(tk.via || '')}">
+                    Take ${ti + 1}${tk.via ? ` · ${esc(tk.via)}` : ''}
+                  </button>`).join('')}
+              </div>` : ''}
             <div class="seg-actions">
               <button class="ghost-btn sm" data-seg-gen="${i}" data-force="${s.video_file ? 1 : 0}">
-                ${s.video_file ? '🔄 重新生成' : '🎬 生成'}</button>
+                ${s.video_file ? '🔄 再抽一版' : '🎬 生成'}</button>
             </div>
           </div>
-        </div>`).join('')}
+        </div>`;
+      }).join('')}
     </div>`;
 }
 
@@ -1248,6 +1338,23 @@ $('#view').addEventListener('click', e => {
     kind: 'video',
     okMsg: '全部片段任务已提交',
   });
+  const tlBtn = e.target.closest('[data-scroll-seg]');
+  if (tlBtn) {
+    $(`#segCard_${tlBtn.dataset.scrollSeg}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  const takeBtn = e.target.closest('[data-pick-take]');
+  if (takeBtn) {
+    const [si, ti] = takeBtn.dataset.pickTake.split(':').map(Number);
+    api(`/api/projects/${state.project.id}/shots/${si + 1}/select_take`, {
+      method: 'POST', body: JSON.stringify({ take_index: ti }),
+    }).then(proj => {
+      state.project = proj;
+      renderWorkspace();
+      toast(`已切换到镜头 ${si + 1} · Take ${ti + 1}`, 'ok');
+    }).catch(err => toast(err.message, 'err'));
+    return;
+  }
   const zb = e.target.closest('.seg-zoom-btn');
   if (zb) {
     openVideoLightbox(zb.dataset.segZoom, zb.dataset.segTitle);

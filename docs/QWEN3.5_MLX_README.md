@@ -1,8 +1,10 @@
-# Qwen3.5 OptiQ-4bit 本地 MLX 部署指南（双后端：mlx-lm / mlx-optiq）
+# Qwen3.5 & Qwen3-Embedding 本地 MLX 部署指南（mlx-lm / mlx-optiq / mlx-embeddings）
 
-本文档记录在 Apple Silicon Mac 上部署与测试 `Qwen3.5-4B-OptiQ-4bit` 和 `Qwen3.5-9B-OptiQ-4bit` 量化模型的完整方案，支持按需选择 **`mlx-lm`（轻量默认）** 或 **`mlx-optiq`（官方完整版，支持 `--mtp` 与 Anthropic/OpenAI 双协议）**。
+本文档记录在 Apple Silicon Mac 上部署与测试本地 **Qwen3.5 OptiQ-4bit 对话模型**（`4B` / `9B`）与 **Qwen3-Embedding-0.6B-bf16 向量模型** 的完整方案，支持按需选择 **`mlx-lm`（轻量默认）**、**`mlx-optiq`（官方完整版，支持 `--mtp` 与 Anthropic/OpenAI 双协议）** 与 **`mlx-embeddings`（OpenAI `/v1/embeddings` 兼容向量服务）**。
 
-参考模型页：[ModelScope · mlx-community/Qwen3.5-9B-OptiQ-4bit](https://modelscope.cn/models/mlx-community/Qwen3.5-9B-OptiQ-4bit)
+参考模型页：
+- [ModelScope · mlx-community/Qwen3.5-9B-OptiQ-4bit](https://modelscope.cn/models/mlx-community/Qwen3.5-9B-OptiQ-4bit)
+- [ModelScope · mlx-community/Qwen3-Embedding-0.6B-bf16](https://modelscope.cn/models/mlx-community/Qwen3-Embedding-0.6B-bf16)
 
 ---
 
@@ -10,10 +12,11 @@
 
 模型权重位于 `checkpoints/` 目录，均为 **OptiQ 敏感度感知混合精度量化**（敏感层保留 8-bit，其余层 4-bit，group size = 64），并附带 `optiq/mtp.safetensors`（MTP 投机解码头）与 `kv_config.json`（混合精度 KV-Cache 配置）：
 
-| 别名 | 本地路径 | 磁盘占用 | 8-bit / 4-bit 层数 | 适用场景 |
+| 别名 | 本地路径 | 磁盘占用 | 规格 / 量化 | 适用场景 |
 |---|---|---:|---|---|
-| `4b` | `checkpoints/Qwen3.5-4B-OptiQ-4bit` | 3.77 GB | 75 / 173（共 248 层） | 极速响应、轻量总结、低内存常驻 |
-| `9b` | `checkpoints/Qwen3.5-9B-OptiQ-4bit` | 7.65 GB | 132 / 116（共 248 层） | 复杂推理、代码生成、高质量中文问答 |
+| `4b` | `checkpoints/Qwen3.5-4B-OptiQ-4bit` | 3.77 GB | OptiQ 75×8bit + 173×4bit | 极速响应、轻量总结、低内存常驻 |
+| `9b` | `checkpoints/Qwen3.5-9B-OptiQ-4bit` | 7.65 GB | OptiQ 132×8bit + 116×4bit | 复杂推理、代码生成、高质量中文问答 |
+| `embed` | `checkpoints/Qwen3-Embedding-0.6B-bf16` | 1.13 GB | 原生 `bfloat16` · 1024 维 · 32K 上下文 | 本地离线 RAG 向量化、语义检索、余弦相似度排序（支持 MRL 维度截断） |
 
 ---
 
@@ -23,14 +26,14 @@
 
 | 后端 | 虚拟环境 | 核心版本 | 特点 |
 |---|---|---|---|
-| `mlx-lm` | `.venv`（Python 3.15） | `mlx 0.32.5`, `mlx-lm 0.32.2`, `transformers 5.27.1` | 轻量、无依赖冲突、OpenAI 兼容 API |
+| `mlx-lm` + `mlx-embeddings` | `.venv`（Python 3.15） | `mlx 0.32.5`, `mlx-lm 0.32.2`, `mlx-embeddings 0.1.0`, `transformers 5.27.1` | 轻量、无依赖冲突、提供 OpenAI 兼容 Chat & Embeddings API |
 | `mlx-optiq` | `.venv-optiq`（Python 3.12） | `mlx-optiq 0.8.12`, `mlx-lm 0.32.2`, `transformers 5.12.1` | 官方完整版：支持 `--mtp`、混合精度 KV-Cache、OpenAI + Anthropic `/v1/messages` + `/v1/responses`、空闲自动卸载、`optiq convert` 量化与 `optiq lab` |
 
 ### 环境复现命令
 
 ```bash
-# 1. 主环境升级 mlx-lm（支持 qwen3_5 需 >= 0.30.0）
-uv pip install --python .venv/bin/python -U mlx-lm
+# 1. 主环境安装/升级 mlx-lm 与 mlx-embeddings（不降级 transformers）
+uv pip install --python .venv/bin/python -U mlx-lm mlx-embeddings
 
 # 2. 独立环境安装 mlx-optiq
 uv venv .venv-optiq --python 3.12
@@ -176,7 +179,76 @@ curl http://127.0.0.1:8103/v1/chat/completions \
 
 ---
 
-## 6. 自定义量化与 OptiQ Lab（可选）
+## 6. 本地 Embedding 向量模型部署（`Qwen3-Embedding-0.6B-bf16` · 端口 `8104`）
+
+### 6.1 模型特性与本机实测（Apple M1 Pro · 32 GB 统一内存）
+
+- **权重格式**：原生 `bfloat16` 无量化（`1.13 GB`），默认输出 **1024 维** L2 归一化向量（Last-token pooling），最大上下文 **32,768 tokens**，支持 Matryoshka (`dimensions`) 截断并自动重归一化。
+- **本机实测性能**：
+  - 模型冷加载耗时：**0.79 s**
+  - 常驻峰值统一内存：**1.11 ~ 1.18 GB**（仅占 32 GB 统一内存的 **3.5%**）
+  - 推理延迟：5 条中英文文本共 **274.4 ms**（约 **55 ms/条**）；OpenAI `/v1/embeddings` 2 条中文请求端到端 **128.3 ms**
+  - 语义区分度实测：相关 Query-Doc 余弦相似度 **0.69 ~ 0.81**，无关文档 **0.03 ~ 0.14**
+
+### 6.2 启动常驻 Embedding 服务
+
+```bash
+# 方式 1：直接启动（默认监听 127.0.0.1:8104，自动预加载常驻内存）
+.venv/bin/python -m servers.embedding_server --host 127.0.0.1 --port 8104 --preload
+
+# 方式 2：通过 Skill CLI 启动
+.venv/bin/python skills/qwen35-mlx-local/scripts/qwen_cli.py serve-embed --port 8104
+```
+
+### 6.3 调用示例（OpenAI SDK / curl / 余弦相似度接口）
+
+> **前缀规范**：向量化**文档（Document）**时不要加前缀；向量化**检索问题（Query）**时请传 `extra_body={"is_query": True}`（服务端会自动拼接官方 `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:` 指令前缀）。
+
+**Python（OpenAI SDK，100% 标准兼容）**：
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://127.0.0.1:8104/v1", api_key="sk-local")
+
+# 1. 文档向量化（默认 1024 维）
+doc_resp = client.embeddings.create(
+    model="Qwen3-Embedding-0.6B-bf16",
+    input=[
+        "MLX 是苹果专为 Apple Silicon 设计的本地 GPU 推理框架。",
+        "红烧肉需要先焯水再炒糖色。",
+    ],
+)
+
+# 2. 查询向量化（自动拼接官方 Query Instruct 前缀；支持 dimensions 截断如 256/512）
+q_resp = client.embeddings.create(
+    model="Qwen3-Embedding-0.6B-bf16",
+    input="Apple Silicon 上用什么框架跑本地大模型？",
+    extra_body={"is_query": True},
+)
+```
+
+**curl 调用 `/v1/embeddings` 与 `/similarity`**：
+
+```bash
+# 健康检查
+curl http://127.0.0.1:8104/health
+
+# 一键计算 Query 与候选文档的余弦相似度并排序
+curl -X POST http://127.0.0.1:8104/similarity \
+  -H "Content-Type: application/json" \
+  -d '{
+    "queries": ["Apple Silicon 上怎么高效跑本地大模型？"],
+    "documents": [
+      "使用 MLX 框架可以直接在 Apple Silicon 统一内存上运行 4bit 量化 Qwen3.5 模型。",
+      "红烧肉的做法需要先焯水再炒糖色。"
+    ]
+  }'
+```
+
+---
+
+## 7. 自定义量化与 OptiQ Lab（可选）
 
 已安装好的 `.venv-optiq` 也支持直接量化其他模型或打开本地可视化工作台：
 
@@ -190,7 +262,7 @@ curl http://127.0.0.1:8103/v1/chat/completions \
 
 ---
 
-## 7. 常见问题排查
+## 8. 常见问题排查
 
 1. **`401 Authorization token must be a Bearer token starting with 'sk-optiq-'`**
    - 使用 `optiq` 后端时，把 `OpenAI(..., api_key="sk-optiq-local")` 即可。

@@ -3,6 +3,10 @@ const STUDIO_URLS = {
   picturebook: "/apps/picturebook/",
   drama: "/apps/drama/",
   podcast: "/apps/podcast/",
+  threejs: "/apps/threejs/",
+  musicviz: "/apps/musicviz/",
+  golf: "/apps/golf/",
+  gallery3d: "/apps/gallery3d/",
   speech: "/apps/speech/",
   timeseries: "/apps/timeseries/",
 };
@@ -52,7 +56,7 @@ function switchTab(tab) {
     if (!state.mountedFrames[tab]) {
       const iframe = document.createElement("iframe");
       iframe.className = "studio-frame";
-      iframe.allow = "microphone";
+      iframe.allow = "microphone; camera";
       iframe.src = STUDIO_URLS[tab];
       iframe.dataset.studio = tab;
       $("studio-frames").appendChild(iframe);

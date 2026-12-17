@@ -1,6 +1,6 @@
 ---
 name: qwen35-mlx-local
-description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 Qwen3.5 OptiQ-4bit 量化模型（Qwen3.5-4B-OptiQ-4bit / Qwen3.5-9B-OptiQ-4bit）的技能，支持 mlx-lm（轻量）与 mlx-optiq（官方完整版，含 MTP 投机解码、混合精度 KV-Cache、Anthropic/OpenAI 双协议与量化工具）双后端按需选择。当用户要求在本地跑 Qwen3.5、启动/切换本地 MLX 大模型 API 服务、调用本地大模型做离线问答/总结/推理/代码生成、对比 4B 与 9B 性能、或使用 optiq 量化/启动本地工作台时使用本技能。
+description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 Qwen3.5 OptiQ-4bit 量化对话模型（Qwen3.5-4B-OptiQ-4bit / Qwen3.5-9B-OptiQ-4bit）及本地 Qwen3-Embedding-0.6B-bf16 向量模型的技能，支持 mlx-lm（轻量）、mlx-optiq（官方完整版，含 MTP 投机解码、混合精度 KV-Cache、Anthropic/OpenAI 双协议与量化工具）与 mlx-embeddings（OpenAI /v1/embeddings 兼容向量服务）。当用户要求在本地跑 Qwen3.5、启动/切换本地 MLX 大模型或 Embedding 向量 API 服务、调用本地大模型做离线问答/总结/推理/代码生成/语义检索、对比 4B 与 9B 性能、或使用 optiq 量化/启动本地工作台时使用本技能。
 ---
 
 # Qwen3.5 本地 MLX 部署与推理技能（双后端）
@@ -23,10 +23,11 @@ description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 
 
 ### 模型规格选择
 
-| 别名 | 本地目录 | 磁盘大小 | 峰值内存 | 参考生成速度 | 推荐场景 |
+| 别名 | 本地目录 | 磁盘大小 | 峰值内存 | 参考速度 | 推荐场景 |
 |---|---|---:|---:|---:|---|
 | `4b` | `checkpoints/Qwen3.5-4B-OptiQ-4bit` | 3.77 GB | ~3.5 GB | ~45 tok/s | 极速响应、轻量摘要、低内存常驻 |
 | `9b` | `checkpoints/Qwen3.5-9B-OptiQ-4bit` | 7.65 GB | ~7.3 GB | ~26 tok/s | 复杂推理、代码编写、高质量中文问答 |
+| `embed` | `checkpoints/Qwen3-Embedding-0.6B-bf16` | 1.13 GB | ~1.18 GB | ~55 ms/条 | 本地 RAG 向量化、语义检索、余弦相似度排序（1024 维，支持 MRL 维度截断） |
 
 ---
 
@@ -98,7 +99,24 @@ description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 
 .venv/bin/python skills/qwen35-mlx-local/scripts/qwen_cli.py benchmark --model 9b --no-thinking
 ```
 
-### 5. 使用 `mlx-optiq` 进行自定义量化或启动本地工作台（可选）
+### 5. 本地 Embedding 向量服务（`Qwen3-Embedding-0.6B-bf16` · 端口 `8104`）
+
+基于主环境 `.venv` 的 `mlx-embeddings 0.1.0`，提供标准 OpenAI `/v1/embeddings` 与 `/similarity` 接口：
+
+```bash
+# 启动常驻向量服务（默认端口 8104，预加载仅耗时 ~0.8s，占用 ~1.11 GB 统一内存）
+.venv/bin/python -m servers.embedding_server --host 127.0.0.1 --port 8104 --preload
+# 或使用统一 CLI 启动
+.venv/bin/python skills/qwen35-mlx-local/scripts/qwen_cli.py serve-embed --port 8104
+
+# 调用本地 /v1/embeddings（文档模式 / 查询模式 / MRL 维度截断）
+.venv/bin/python skills/qwen35-mlx-local/scripts/qwen_cli.py embed "苹果 MLX 框架支持统一内存推理"
+.venv/bin/python skills/qwen35-mlx-local/scripts/qwen_cli.py embed --is-query --dimensions 256 "MLX 有什么优势？"
+```
+
+> **检索前缀规范**：向量化**文档**时不加前缀；向量化**检索 Query** 时传入 `is_query=true`（服务端会自动拼接官方 `Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:` 前缀）。
+
+### 6. 使用 `mlx-optiq` 进行自定义量化或启动本地工作台（可选）
 
 ```bash
 # 敏感度感知混合精度量化任意 HF/本地模型
@@ -118,4 +136,4 @@ description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 
    - 升级主环境 `mlx-lm`：`uv pip install --python .venv/bin/python -U mlx-lm`。
 3. **输出在 `Thinking Process:` 处截断**
    - 调大 `--max-tokens`（推荐 `1024`~`4096`），或加 `--no-thinking` 关闭思考链。
-4. **完整部署手册**：参见 `servers/QWEN3.5_MLX_README.md`。
+4. **完整部署手册**：参见 `docs/QWEN3.5_MLX_README.md`。

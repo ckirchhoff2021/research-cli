@@ -45,7 +45,7 @@ def _media_url(value: str) -> str:
     return url
 
 
-_PATH_FIELDS = {"ref_image", "video_file", "final_video", "voice_file", "bgm_file"}
+_PATH_FIELDS = {"ref_image", "keyframe_image", "video_file", "final_video", "voice_file", "bgm_file", "file"}
 
 
 def to_dto(obj):
@@ -201,6 +201,7 @@ class DialogueBody(BaseModel):
 
 class ShotBody(BaseModel):
     title: str | None = None
+    camera: str | None = None
     scene: str | None = None
     action: str | None = None
     emotion: str | None = None
@@ -231,12 +232,13 @@ def edit_shot(project_id: str, index: int, body: ShotBody):
 
 class AddShotBody(BaseModel):
     title: str = "新增镜头"
+    camera: str = ""
     scene: str = ""
     action: str = ""
     emotion: str = "自然"
     characters: list[str] = []
     dialogues: list[dict] = []
-    duration: int = 10
+    duration: int = 6
 
 
 @app.post("/api/projects/{project_id}/shots")
@@ -376,6 +378,24 @@ def delete_bgm(project_id: str):
     return to_dto(p)
 
 
+# ── 切换镜头的历史 Take 版本 ──────────────────────────
+class SelectTakeBody(BaseModel):
+    take_index: int
+
+
+@app.post("/api/projects/{project_id}/shots/{index}/select_take")
+def select_take(project_id: str, index: int, body: SelectTakeBody):
+    _guard(project_id)
+    p = pipeline.load(project_id)
+    if not 1 <= index <= len(p["shots"]):
+        raise HTTPException(404, "镜头不存在")
+    try:
+        pipeline.select_shot_take(p, index - 1, body.take_index)
+    except (ValueError, FileNotFoundError) as e:
+        raise HTTPException(400, str(e)) from e
+    return to_dto(p)
+
+
 # ── 任务触发 ─────────────────────────────────────────
 class JobBody(BaseModel):
     kind: str
@@ -413,11 +433,23 @@ def trigger_job(project_id: str, body: JobBody):
             fn = lambda j, log: pipeline.gen_all_voices(
                 _load(), log, feedback=feedback, voice_override=voice_sel)
             title = "生成全部配音"
-    elif kind == "video":
+    elif kind == "keyframe":
         force = bool(opts.get("force"))
         if opts.get("scope") == "shot":
             si = int(opts["shot"]) - 1
-            fn = lambda j, log: pipeline.gen_shot_video(_load(), si, log, force=force, feedback=feedback)
+            fn = lambda j, log: pipeline.gen_shot_keyframe(_load(), si, log, feedback=feedback)
+            title = f"首帧图：镜头{opts['shot']:02d}"
+        else:
+            fn = lambda j, log: pipeline.gen_all_keyframes(_load(), log, force=force)
+            title = "生成全部首帧关键帧"
+    elif kind == "video":
+        force = bool(opts.get("force"))
+        gen_audio = opts.get("generate_audio", True)
+        if opts.get("scope") == "shot":
+            si = int(opts["shot"]) - 1
+            fn = lambda j, log: pipeline.gen_shot_video(
+                _load(), si, log, force=force, feedback=feedback, generate_audio=bool(gen_audio)
+            )
             title = f"视频：镜头{opts['shot']:02d}"
         else:
             fn = lambda j, log: pipeline.gen_all_videos(_load(), log, force=force, feedback=feedback)

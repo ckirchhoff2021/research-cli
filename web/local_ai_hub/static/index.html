@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalMind · Apple Silicon 全栈本地 AI 工作台</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-grid"></div>
+  <div class="bg-glow bg-glow-1"></div>
+  <div class="bg-glow bg-glow-2"></div>
+
+  <div class="layout">
+    <!-- 左侧导航栏 -->
+    <aside class="nav-rail">
+      <div class="brand">
+        <div class="brand-badge">⚡</div>
+        <div>
+          <h1>LocalMind</h1>
+          <p>全栈本地 AI 中枢</p>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-ico">🎛️</span>
+          <span>总控台与监控</span>
+        </button>
+        <button class="nav-item" data-tab="rag">
+          <span class="nav-ico">📚</span>
+          <span>离线知识库 RAG</span>
+        </button>
+        <button class="nav-item" data-tab="bench">
+          <span class="nav-ico">⚡</span>
+          <span>模型实测与压测</span>
+        </button>
+        <button class="nav-item" data-tab="datasets">
+          <span class="nav-ico">🧪</span>
+          <span>微调数据集工坊</span>
+        </button>
+      </nav>
+
+      <!-- 侧边快速硬件卡片 -->
+      <div class="mini-hw-card">
+        <div class="mini-hw-title" id="railChip">Apple Silicon</div>
+        <div class="hw-meter">
+          <div class="hw-meter-head">
+            <span>统一内存</span>
+            <span id="railMemText">-- / -- GB</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="railMemBar" style="width:0%"></div>
+          </div>
+        </div>
+        <div class="hw-dots" id="railEngineDots">
+          <span class="engine-pill" data-k="stt"><i class="dot stopped"></i>STT</span>
+          <span class="engine-pill" data-k="llm"><i class="dot stopped"></i>LLM</span>
+          <span class="engine-pill" data-k="tts"><i class="dot stopped"></i>TTS</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 主内容区 -->
+    <main class="workspace">
+      <!-- TAB 1: 总控台与监控 -->
+      <section class="tab-pane active" id="tab-dashboard">
+        <header class="page-head">
+          <div>
+            <h2>Apple Silicon 全栈本地 AI 总控台</h2>
+            <p id="dashSubtitle">100% 离线运行于本机 GPU 统一内存 · 零云端依赖 · 隐私可控</p>
+          </div>
+          <div class="head-actions">
+            <button class="btn btn-primary" id="btnStartAll">⚡ 一键启动三引擎</button>
+            <button class="btn btn-ghost" id="btnStopAll">⏹ 全部停止</button>
+          </div>
+        </header>
+
+        <!-- 顶排硬件指标卡 -->
+        <div class="stat-grid">
+          <div class="card stat-card">
+            <div class="stat-label">统一内存占用</div>
+            <div class="stat-value" id="statMem">-- GB</div>
+            <div class="progress-track"><div class="progress-fill" id="statMemBar"></div></div>
+            <div class="stat-sub" id="statMemSub">总计 -- GB</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">处理器负载 (1m)</div>
+            <div class="stat-value" id="statCpu">--%</div>
+            <div class="progress-track"><div class="progress-fill cyan" id="statCpuBar"></div></div>
+            <div class="stat-sub" id="statCpuSub">-- 核心</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">本地离线知识库</div>
+            <div class="stat-value" id="statKb">-- 篇</div>
+            <div class="stat-sub" id="statKbSub">-- 个语义片段已索引</div>
+          </div>
+          <div class="card stat-card">
+            <div class="stat-label">本地微调语料</div>
+            <div class="stat-value" id="statDs">-- 条</div>
+            <div class="stat-sub" id="statDsSub">outputs/26_本地模型微调数据集</div>
+          </div>
+        </div>
+
+        <!-- 三引擎管理 + 参数设置 -->
+        <div class="card section-card">
+          <div class="card-head">
+            <h3>本地 MLX 推理引擎集群</h3>
+            <div class="inline-controls">
+              <label class="ctrl-label">
+                Qwen 模型
+                <select id="cfgQwenModel" class="input-sm">
+                  <option value="4b">Qwen3.5-4B (极速)</option>
+                  <option value="9b">Qwen3.5-9B (强推理)</option>
+                </select>
+              </label>
+              <label class="ctrl-label">
+                推理后端
+                <select id="cfgQwenBackend" class="input-sm">
+                  <option value="auto">自动 (优先 optiq+MTP)</option>
+                  <option value="optiq">mlx-optiq (MTP)</option>
+                  <option value="mlx-lm">mlx-lm (轻量)</option>
+                </select>
+              </label>
+              <label class="ctrl-check">
+                <input type="checkbox" id="cfgThinking" />
+                <span>开启思考链</span>
+              </label>
+            </div>
+          </div>
+          <div class="engine-cards" id="engineCards"></div>
+        </div>
+
+        <div class="two-col">
+          <!-- 本地工坊快捷入口 -->
+          <div class="card section-card">
+            <div class="card-head">
+              <h3>本地 AI 工坊生态</h3>
+              <span class="muted-sm">点击已运行应用直接打开</span>
+            </div>
+            <div class="app-grid" id="appGrid"></div>
+          </div>
+
+          <!-- 本地模型权重仓库 -->
+          <div class="card section-card">
+            <div class="card-head">
+              <h3>本地权重仓库 (checkpoints/)</h3>
+              <span class="muted-sm" id="ckptSummary">扫描中...</span>
+            </div>
+            <div class="ckpt-list" id="ckptList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 离线知识库 RAG -->
+      <section class="tab-pane" id="tab-rag">
+        <header class="page-head">
+          <div>
+            <h2>离线个人知识库 RAG</h2>
+            <p>自动索引阅读笔记、技术调研报告与自建文档，基于本地 Qwen3.5 溯源问答</p>
+          </div>
+          <div class="head-actions">
+            <select id="ragVoiceSelect" class="input-sm" title="选择朗读音色"></select>
+            <button class="btn btn-ghost" id="btnReindex">🔄 重建索引</button>
+            <button class="btn btn-primary" id="btnOpenAddDoc">＋ 添加文档/笔记</button>
+          </div>
+        </header>
+
+        <div class="rag-layout">
+          <!-- 左：文档列表 -->
+          <div class="card rag-sidebar">
+            <div class="card-head">
+              <h3>已索引文档 (<span id="kbDocCount">0</span>)</h3>
+              <select id="ragCategoryFilter" class="input-sm">
+                <option value="">全部分类</option>
+                <option value="阅读笔记">阅读笔记</option>
+                <option value="技术调研">技术调研</option>
+                <option value="使用指南">使用指南</option>
+                <option value="自建知识库">自建知识库</option>
+                <option value="微调文档">微调文档</option>
+                <option value="项目文档">项目文档</option>
+              </select>
+            </div>
+            <div class="doc-list" id="kbDocList"></div>
+          </div>
+
+          <!-- 右：问答工作区 -->
+          <div class="rag-main">
+            <div class="card rag-ask-box">
+              <div class="ask-input-row">
+                <input
+                  type="text"
+                  id="ragQuestion"
+                  class="input-lg"
+                  placeholder="向你的本地知识库提问，例如：Dan Koe 怎么建议用一天重整人生？或 DramaStudio 有哪些优化点？"
+                />
+                <button class="btn btn-primary" id="btnRagAsk">🔍 本地检索并回答</button>
+              </div>
+              <div class="quick-q-row">
+                <button class="q-pill" data-q="Dan Koe 提出的用一天重整人生的核心步骤是什么？">Dan Koe 一天重整人生</button>
+                <button class="q-pill" data-q="DramaStudio 与 Seedance 高效生成有哪些关键建议？">DramaStudio 生成指南</button>
+                <button class="q-pill" data-q="research-cli 项目里的 SenseVoice 和 CosyVoice 分别是怎么部署的？">本地语音部署方式</button>
+              </div>
+            </div>
+
+            <div class="rag-result" id="ragResult">
+              <div class="empty-state">
+                <div class="empty-ico">🧠</div>
+                <h3>完全离线的个人第二大脑</h3>
+                <p>检索毫秒级完成，结合本地 Qwen3.5 生成带出处的回答，还可用你自己的复刻音色朗读。</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 本地模型实测与压测 -->
+      <section class="tab-pane" id="tab-bench">
+        <header class="page-head">
+          <div>
+            <h2>本地模型实测与速度竞技场</h2>
+            <p>实测首字延迟 (TTFT)、吞吐速率 (tok/s) 与思维链表现，方便对比 4B / 9B 与 optiq / mlx-lm</p>
+          </div>
+        </header>
+
+        <div class="card section-card">
+          <div class="bench-presets">
+            <button class="q-pill" data-bench="请用通俗易懂的比喻向小学生解释什么是大模型量化和投机解码，控制在 180 字以内。">科普表达测试</button>
+            <button class="q-pill" data-bench="用 Python 写一个支持 TTL 过期时间的线程安全 LRU 缓存类，要求代码精炼且附带简短用法示例。">Python 代码生成</button>
+            <button class="q-pill" data-bench="一个农夫带狼、羊和白菜过河，船每次只能带农夫和其中一样。请分步骤给出最少次数的过河方案。">逻辑推理测试</button>
+          </div>
+          <textarea id="benchPrompt" class="textarea-box" rows="3" placeholder="输入测试 Prompt..."></textarea>
+          <div class="bench-bar">
+            <div class="inline-controls">
+              <label class="ctrl-label">温度 <input type="number" id="benchTemp" class="input-sm" value="0.7" step="0.1" min="0" max="1.5" style="width:68px" /></label>
+              <label class="ctrl-label">最大 Token <input type="number" id="benchMaxTok" class="input-sm" value="512" step="64" min="64" max="2048" style="width:82px" /></label>
+            </div>
+            <button class="btn btn-primary" id="btnRunBench">🚀 开始流式实测</button>
+          </div>
+        </div>
+
+        <div class="card section-card hidden" id="benchOutputCard">
+          <div class="bench-metrics" id="benchMetrics"></div>
+          <details class="think-box hidden" id="benchThinkBox">
+            <summary>🧠 展开模型思考过程 (&lt;think&gt;)</summary>
+            <pre id="benchThinkText"></pre>
+          </details>
+          <div class="answer-prose" id="benchAnswerText"></div>
+          <div class="result-actions">
+            <button class="btn btn-ghost" id="btnSaveBenchToSft">💾 沉淀为微调 SFT 样本</button>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <div class="card-head">
+            <h3>本次实测记录</h3>
+            <span class="muted-sm">切换不同模型/后端后再次运行即可直观对比速度</span>
+          </div>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>时间</th>
+                <th>模型</th>
+                <th>首字延迟 TTFT</th>
+                <th>生成速率</th>
+                <th>总耗时</th>
+                <th>输出字数</th>
+              </tr>
+            </thead>
+            <tbody id="benchHistoryBody">
+              <tr><td colspan="6" class="empty-td">尚无实测记录，点击上方「开始流式实测」体验本机 MLX 速度</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 4: 微调数据集工坊 -->
+      <section class="tab-pane" id="tab-datasets">
+        <header class="page-head">
+          <div>
+            <h2>本地微调数据集与 LoRA 工坊</h2>
+            <p>可视化检视 outputs/26_本地模型微调数据集 与你沉淀的 SFT 语料，一键生成 MLX LoRA 训练命令</p>
+          </div>
+        </header>
+
+        <div class="card section-card">
+          <div class="ds-toolbar">
+            <div class="ds-tabs" id="dsFileTabs"></div>
+            <div class="ds-search">
+              <input type="text" id="dsSearchInput" class="input-sm" placeholder="关键词筛选样本..." />
+              <button class="btn btn-ghost" id="btnDsSearch">搜索</button>
+            </div>
+          </div>
+          <div class="ds-samples" id="dsSamples"></div>
+          <div class="ds-pager">
+            <button class="btn btn-ghost" id="btnDsPrev">← 上一页</button>
+            <span id="dsPageInfo" class="muted-sm">第 1 页</span>
+            <button class="btn btn-ghost" id="btnDsNext">下一页 →</button>
+          </div>
+        </div>
+
+        <div class="card section-card">
+          <div class="card-head">
+            <h3>🍎 一键 MLX LoRA 本地微调命令（Apple Silicon）</h3>
+            <button class="btn btn-ghost" id="btnCopyLoraCmd">📋 复制命令</button>
+          </div>
+          <pre class="code-box" id="loraCmdBox">.venv/bin/python -m mlx_lm lora \
+  --model checkpoints/Qwen3.5-4B-OptiQ-4bit \
+  --train \
+  --data outputs/26_本地模型微调数据集 \
+  --iters 300 \
+  --batch-size 2 \
+  --num-layers 8 \
+  --learning-rate 1e-5 \
+  --adapter-path outputs/28_本地全栈AI/adapters/qwen35_4b_lora</pre>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 弹窗：上传或新建本地知识文档 -->
+  <div class="modal-backdrop hidden" id="addDocModal">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>📄 添加文档到本地知识库</h3>
+        <button class="btn-icon" data-close="addDocModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="form-label">
+          方式一：直接上传 .md / .txt 文件
+          <input type="file" id="kbFileInput" accept=".md,.txt,text/plain,text/markdown" class="input-sm" />
+        </label>
+        <div class="divider">或直接粘贴笔记正文</div>
+        <label class="form-label">
+          笔记标题
+          <input type="text" id="kbNoteTitle" class="input-sm" placeholder="例如：2026年学习计划 / 会议纪要" />
+        </label>
+        <label class="form-label">
+          正文内容
+          <textarea id="kbNoteContent" class="textarea-box" rows="5" placeholder="粘贴 Markdown 或纯文本内容，保存后自动入库并立即可检索..."></textarea>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-ghost" data-close="addDocModal">取消</button>
+        <button class="btn btn-primary" id="btnSubmitKbDoc">保存并建立索引</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <audio id="kbAudioPlayer"></audio>
+
+  <script src="/app.js"></script>
+</body>
+</html>

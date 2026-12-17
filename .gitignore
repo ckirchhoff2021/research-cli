@@ -2,9 +2,11 @@
 .venv/
 .venv-tts/
 .venv-cosyvoice/
+.venv-optiq/
 *__pycache__/
 uv.lock
 outputs/
+.pytest_cache/
 traces/
 .vscode/
 *sessions/

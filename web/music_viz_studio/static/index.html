@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🎧 3D 音乐可视化宇宙 · Music Viz Studio</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #040612; color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+    #viewport { position: fixed; inset: 0; }
+    .glass { background: rgba(10, 15, 32, 0.72); backdrop-filter: blur(16px); border: 1px solid rgba(148,163,184,0.2); box-shadow: 0 12px 32px rgba(0,0,0,0.45); }
+    .topbar { position: fixed; top: 14px; left: 14px; right: 14px; height: 54px; border-radius: 14px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; z-index: 20; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+    .badge { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #ec4899, #38bdf8); display: grid; place-items: center; font-size: 15px; }
+    .sub { font-size: 11px; color: #94a3b8; font-weight: 400; }
+    .btn-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .btn { border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #e2e8f0; border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.16s ease; }
+    .btn:hover { background: rgba(255,255,255,0.14); }
+    .btn.active { background: linear-gradient(135deg, rgba(236,72,153,0.45), rgba(56,189,248,0.45)); border-color: #38bdf8; color: #fff; }
+    .dock { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); border-radius: 16px; padding: 8px 12px; display: flex; gap: 8px; align-items: center; z-index: 20; flex-wrap: wrap; justify-content: center; }
+    .status-pill { position: fixed; top: 80px; left: 50%; transform: translateX(-50%); padding: 6px 16px; border-radius: 999px; font-size: 12px; color: #bae6fd; z-index: 18; }
+    input[type="file"] { display: none; }
+    .drop-hint { position: fixed; inset: 0; display: none; place-items: center; background: rgba(14,165,233,0.22); backdrop-filter: blur(6px); font-size: 22px; font-weight: 700; z-index: 50; border: 3px dashed #38bdf8; }
+    .drop-hint.show { display: grid; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <header class="topbar glass">
+    <div class="brand">
+      <div class="badge">🎧</div>
+      <div>
+        <div>3D 音乐可视化宇宙</div>
+        <div class="sub">支持内置电音 / 拖入本地 MP3 / 实时麦克风</div>
+      </div>
+    </div>
+    <div class="btn-row">
+      <button class="btn active" id="btnSynth">🎹 内置赛博电音</button>
+      <label class="btn" for="fileInput">📂 选择 MP3/WAV</label>
+      <input type="file" id="fileInput" accept="audio/*" />
+      <button class="btn" id="btnMic">🎤 麦克风监听</button>
+      <button class="btn" id="btnStop">⏹️ 静音</button>
+    </div>
+  </header>
+
+  <div class="status-pill glass" id="statusPill">点击「🎹 内置赛博电音」或直接拖入任意 MP3 文件开始 3D 律动</div>
+
+  <nav class="dock glass">
+    <button class="btn active" data-mode="nebula">🌌 流体星云球</button>
+    <button class="btn" data-mode="highway">🏎️ 赛博无限公路</button>
+    <button class="btn" data-mode="ring">🎡 360° 环绕频谱</button>
+    <button class="btn" id="btnPalette">🎨 切换配色</button>
+  </nav>
+
+  <div class="drop-hint" id="dropHint">松开鼠标播放本地音频 🎵</div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+
+    const PALETTES = [
+      { a: 0x38bdf8, b: 0xec4899, c: 0xa855f7, bg: 0x050714 },
+      { a: 0x22d3ee, b: 0x34d399, c: 0xfacc15, bg: 0x041214 },
+      { a: 0xfb7185, b: 0xfb923c, c: 0xfef08a, bg: 0x160812 },
+    ];
+    let palIdx = 0;
+    let mode = "nebula";
+
+    // ── Three.js + Bloom ─────────────────────────────
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(PALETTES[0].bg);
+    scene.fog = new THREE.FogExp2(PALETTES[0].bg, 0.016);
+
+    const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 200);
+    camera.position.set(0, 4.5, 13);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.getElementById("viewport").appendChild(renderer.domElement);
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.15, 0.5, 0.25);
+    composer.addPass(bloom);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 0.65;
+
+    scene.add(new THREE.AmbientLight(0xffffff, 0.5));
+    const pLight = new THREE.PointLight(0x38bdf8, 40, 40);
+    pLight.position.set(0, 6, 6);
+    scene.add(pLight);
+
+    // ── 模式 1: 流体星云球 ───────────────────────────
+    const nebulaGroup = new THREE.Group();
+    const orbGeo = new THREE.IcosahedronGeometry(2.4, 4);
+    const baseOrbPos = orbGeo.attributes.position.array.slice();
+    const orbMat = new THREE.MeshStandardMaterial({
+      color: 0x38bdf8, emissive: 0xec4899, emissiveIntensity: 0.75, wireframe: true, roughness: 0.2,
+    });
+    const orbMesh = new THREE.Mesh(orbGeo, orbMat);
+    const coreMesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(1.5, 2),
+      new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.45 })
+    );
+    nebulaGroup.add(orbMesh, coreMesh);
+
+    const pCount = 2200;
+    const pGeo = new THREE.BufferGeometry();
+    const pPos = new Float32Array(pCount * 3);
+    const pBase = new Float32Array(pCount * 3);
+    for (let i = 0; i < pCount; i++) {
+      const r = 3.8 + Math.random() * 8.5;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pPos[i*3] = pBase[i*3] = r * Math.sin(ph) * Math.cos(th);
+      pPos[i*3+1] = pBase[i*3+1] = r * Math.cos(ph);
+      pPos[i*3+2] = pBase[i*3+2] = r * Math.sin(ph) * Math.sin(th);
+    }
+    pGeo.setAttribute("position", new THREE.BufferAttribute(pPos, 3));
+    const pMat = new THREE.PointsMaterial({ color: 0x38bdf8, size: 0.11, transparent: true, opacity: 0.85 });
+    const nebulaPoints = new THREE.Points(pGeo, pMat);
+    nebulaGroup.add(nebulaPoints);
+    scene.add(nebulaGroup);
+
+    // ── 模式 2: 赛博无限公路 ─────────────────────────
+    const highwayGroup = new THREE.Group();
+    const sunMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(6.5, 48),
+      new THREE.MeshBasicMaterial({ color: 0xec4899 })
+    );
+    sunMesh.position.set(0, 7.5, -36);
+    highwayGroup.add(sunMesh);
+
+    const terrGeo = new THREE.PlaneGeometry(54, 70, 44, 52);
+    terrGeo.rotateX(-Math.PI / 2);
+    const terrBase = terrGeo.attributes.position.array.slice();
+    const terrMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8, wireframe: true });
+    const terrMesh = new THREE.Mesh(terrGeo, terrMat);
+    terrMesh.position.set(0, -2.5, -12);
+    highwayGroup.add(terrMesh);
+    highwayGroup.visible = false;
+    scene.add(highwayGroup);
+
+    // ── 模式 3: 360° 环绕频谱 ────────────────────────
+    const ringGroup = new THREE.Group();
+    const bars = [];
+    const barCount = 64;
+    const barGeo = new THREE.BoxGeometry(0.28, 1, 0.28);
+    for (let i = 0; i < barCount; i++) {
+      const ang = (i / barCount) * Math.PI * 2;
+      const col = new THREE.Color().setHSL(i / barCount, 0.9, 0.6);
+      const bar = new THREE.Mesh(barGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 0.9 }));
+      bar.position.set(Math.cos(ang) * 5.8, 0, Math.sin(ang) * 5.8);
+      bar.rotation.y = -ang;
+      ringGroup.add(bar);
+      bars.push(bar);
+    }
+    const centerCrystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(1.7, 0),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0xa855f7, emissiveIntensity: 1.1, wireframe: true })
+    );
+    ringGroup.add(centerCrystal);
+    ringGroup.visible = false;
+    scene.add(ringGroup);
+
+    // ── Web Audio 引擎（电音合成 / MP3 / 麦克风）───────
+    let audioCtx = null, analyser = null, freqData = null;
+    let synthTimer = null, micStream = null, audioEl = null;
+
+    function ensureAudio() {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 256;
+        analyser.smoothingTimeConstant = 0.8;
+        freqData = new Uint8Array(analyser.frequencyBinCount);
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    }
+
+    function stopAllAudio() {
+      if (synthTimer) { clearInterval(synthTimer); synthTimer = null; }
+      if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+      if (audioEl) { audioEl.pause(); audioEl = null; }
+      document.querySelectorAll(".topbar .btn").forEach(b => b.classList.remove("active"));
+    }
+
+    function startSynth() {
+      stopAllAudio();
+      ensureAudio();
+      document.getElementById("btnSynth").classList.add("active");
+      document.getElementById("statusPill").textContent = "🎹 正在演奏内置赛博电音（126 BPM）";
+      const notes = [110, 110, 146.83, 130.81, 164.81, 146.83, 130.81, 98];
+      const lead = [440, 523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 440];
+      let step = 0;
+      synthTimer = setInterval(() => {
+        const now = audioCtx.currentTime;
+        const s = step++;
+        // Kick
+        if (s % 2 === 0) {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = "sine"; o.frequency.setValueAtTime(145, now); o.frequency.exponentialRampToValueAtTime(38, now + 0.16);
+          g.gain.setValueAtTime(0.45, now); g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+          o.connect(g); g.connect(analyser); analyser.connect(audioCtx.destination);
+          o.start(now); o.stop(now + 0.19);
+        }
+        // Bass
+        const b = audioCtx.createOscillator(), bg = audioCtx.createGain();
+        b.type = "sawtooth"; b.frequency.setValueAtTime(notes[s % notes.length], now);
+        bg.gain.setValueAtTime(0.14, now); bg.gain.exponentialRampToValueAtTime(0.001, now + 0.21);
+        b.connect(bg); bg.connect(analyser); analyser.connect(audioCtx.destination);
+        b.start(now); b.stop(now + 0.22);
+        // Synth arp
+        if (s % 2 === 1) {
+          const l = audioCtx.createOscillator(), lg = audioCtx.createGain();
+          l.type = "triangle"; l.frequency.setValueAtTime(lead[s % lead.length], now);
+          lg.gain.setValueAtTime(0.09, now); lg.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+          l.connect(lg); lg.connect(analyser); analyser.connect(audioCtx.destination);
+          l.start(now); l.stop(now + 0.2);
+        }
+      }, 238);
+    }
+
+    function playLocalFile(file) {
+      if (!file) return;
+      stopAllAudio();
+      ensureAudio();
+      audioEl = new Audio(URL.createObjectURL(file));
+      audioEl.crossOrigin = "anonymous";
+      audioEl.loop = true;
+      const src = audioCtx.createMediaElementSource(audioEl);
+      src.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      audioEl.play();
+      document.getElementById("statusPill").textContent = `🎵 正在播放：${file.name}`;
+    }
+
+    async function startMic() {
+      try {
+        stopAllAudio();
+        ensureAudio();
+        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const src = audioCtx.createMediaStreamSource(micStream);
+        src.connect(analyser);
+        document.getElementById("btnMic").classList.add("active");
+        document.getElementById("statusPill").textContent = "🎤 实时麦克风频谱监听中…";
+      } catch (e) {
+        document.getElementById("statusPill").textContent = `无法开启麦克风：${e.message}`;
+      }
+    }
+
+    // ── UI 事件 ──────────────────────────────────────
+    document.getElementById("btnSynth").onclick = startSynth;
+    document.getElementById("btnMic").onclick = startMic;
+    document.getElementById("btnStop").onclick = () => {
+      stopAllAudio();
+      document.getElementById("statusPill").textContent = "已静音 · 保持呼吸待机动画";
+    };
+    document.getElementById("fileInput").onchange = (e) => playLocalFile(e.target.files[0]);
+
+    window.addEventListener("dragover", (e) => { e.preventDefault(); document.getElementById("dropHint").classList.add("show"); });
+    window.addEventListener("dragleave", () => document.getElementById("dropHint").classList.remove("show"));
+    window.addEventListener("drop", (e) => {
+      e.preventDefault();
+      document.getElementById("dropHint").classList.remove("show");
+      playLocalFile(e.dataTransfer.files[0]);
+    });
+
+    document.querySelectorAll(".dock [data-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll(".dock [data-mode]").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        mode = btn.dataset.mode;
+        nebulaGroup.visible = mode === "nebula";
+        highwayGroup.visible = mode === "highway";
+        ringGroup.visible = mode === "ring";
+        controls.autoRotate = mode !== "highway";
+        if (mode === "highway") { camera.position.set(0, 4.2, 16); controls.target.set(0, 2, -10); }
+        else { camera.position.set(0, 4.5, 13); controls.target.set(0, 0, 0); }
+      };
+    });
+
+    document.getElementById("btnPalette").onclick = () => {
+      palIdx = (palIdx + 1) % PALETTES.length;
+      const p = PALETTES[palIdx];
+      scene.background.setHex(p.bg);
+      scene.fog.color.setHex(p.bg);
+      orbMat.color.setHex(p.a); orbMat.emissive.setHex(p.b);
+      pMat.color.setHex(p.a); coreMesh.material.color.setHex(p.c);
+      sunMesh.material.color.setHex(p.b); terrMat.color.setHex(p.a);
+    };
+
+    // ── 主动画循环 ───────────────────────────────────
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+      let bass = 0.22 + Math.sin(t * 2.5) * 0.08;
+      let mid = 0.18;
+
+      if (analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        let bSum = 0, mSum = 0;
+        for (let i = 0; i < 12; i++) bSum += freqData[i];
+        for (let i = 12; i < 48; i++) mSum += freqData[i];
+        if (bSum + mSum > 0) {
+          bass = bSum / (12 * 255);
+          mid = mSum / (36 * 255);
+        }
+      }
+
+      if (mode === "nebula") {
+        const pos = orbGeo.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+          const bx = baseOrbPos[i], by = baseOrbPos[i+1], bz = baseOrbPos[i+2];
+          const wave = Math.sin(bx * 2.2 + t * 3.5) * Math.cos(by * 2.2 + t * 2.8) * (0.25 + bass * 1.45);
+          const scale = 1 + bass * 0.45 + wave * 0.35;
+          pos[i] = bx * scale; pos[i+1] = by * scale; pos[i+2] = bz * scale;
+        }
+        orbGeo.attributes.position.needsUpdate = true;
+        orbMesh.rotation.y = t * 0.4;
+        coreMesh.scale.setScalar(0.85 + bass * 0.9);
+        nebulaPoints.rotation.y = -t * 0.14;
+        nebulaPoints.scale.setScalar(1 + bass * 0.35);
+      } else if (mode === "highway") {
+        const pos = terrGeo.attributes.position.array;
+        for (let i = 0; i < pos.length; i += 3) {
+          const x = terrBase[i], z = terrBase[i+2];
+          const roadClear = Math.min(1, Math.max(0, (Math.abs(x) - 4.2) / 5.0));
+          const h = (Math.sin(x * 0.38 + t) * Math.cos((z - t * 18) * 0.16) + 1) * (2.6 + bass * 6.5) * roadClear;
+          pos[i+1] = h;
+        }
+        terrGeo.attributes.position.needsUpdate = true;
+        sunMesh.scale.setScalar(1 + bass * 0.25);
+      } else if (mode === "ring") {
+        for (let i = 0; i < barCount; i++) {
+          const v = freqData && freqData[i % 64] > 0
+            ? freqData[i % 64] / 255
+            : 0.2 + Math.abs(Math.sin(t * 3 + i * 0.3)) * 0.45;
+          const h = 0.5 + v * 7.5;
+          bars[i].scale.y = h;
+          bars[i].position.y = h * 0.5 - 1.5;
+        }
+        centerCrystal.rotation.y = t * 1.2;
+        centerCrystal.rotation.x = t * 0.7;
+        centerCrystal.scale.setScalar(0.9 + bass * 0.9);
+      }
+
+      controls.update();
+      composer.render();
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+    });
+    animate();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1 @@
+"""EchoMate backend package."""

@@ -21,6 +21,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_BASE_URL = "http://127.0.0.1:8103/v1"
+DEFAULT_EMBED_URL = "http://127.0.0.1:8104/v1"
 # 同时兼容 mlx-lm（忽略 key）与 optiq serve（校验 sk-optiq- 前缀）
 DEFAULT_API_KEY = "sk-optiq-local"
 OPTIQ_VENV_PYTHON = REPO_ROOT / ".venv-optiq" / "bin" / "python"
@@ -31,6 +32,8 @@ MODEL_ALIASES: dict[str, Path] = {
     "qwen3.5-4b": REPO_ROOT / "checkpoints" / "Qwen3.5-4B-OptiQ-4bit",
     "9b": REPO_ROOT / "checkpoints" / "Qwen3.5-9B-OptiQ-4bit",
     "qwen3.5-9b": REPO_ROOT / "checkpoints" / "Qwen3.5-9B-OptiQ-4bit",
+    "embed": REPO_ROOT / "checkpoints" / "Qwen3-Embedding-0.6B-bf16",
+    "qwen3-embedding": REPO_ROOT / "checkpoints" / "Qwen3-Embedding-0.6B-bf16",
 }
 
 
@@ -81,6 +84,7 @@ def cmd_status(_args: argparse.Namespace) -> None:
     print(f"Python       : {sys.version.split()[0]} ({sys.executable})")
     print(f"mlx          : {_pkg_version('mlx')}")
     print(f"mlx-lm       : {_pkg_version('mlx-lm')} (需 >= 0.30.0 以支持 qwen3_5)")
+    print(f"mlx-embeddings: {_pkg_version('mlx-embeddings')} (Qwen3-Embedding-0.6B-bf16)")
     print(f"transformers : {_pkg_version('transformers')}")
     print(f"openai       : {_pkg_version('openai')}")
 
@@ -94,19 +98,25 @@ def cmd_status(_args: argparse.Namespace) -> None:
         print("状态         : 未安装（可执行 uv venv .venv-optiq --python 3.12 && uv pip install --python .venv-optiq/bin/python mlx-optiq）")
 
     print("\n=== 本地模型 Checkpoints ===")
-    for alias in ("4b", "9b"):
+    for alias in ("4b", "9b", "embed"):
         p = MODEL_ALIASES[alias]
         if p.exists():
             has_cfg = (p / "config.json").exists()
-            has_kv = (p / "kv_config.json").exists()
-            has_mtp = (p / "optiq" / "mtp.safetensors").exists()
             size_gb = _dir_size_gb(p)
-            print(
-                f"[{alias}] {p.name} | 存在 ({size_gb:.2f} GB) | "
-                f"config={'OK' if has_cfg else 'MISSING'} | "
-                f"kv_config={'OK' if has_kv else 'NO'} | "
-                f"mtp={'OK' if has_mtp else 'NO'}"
-            )
+            if alias == "embed":
+                print(
+                    f"[{alias}] {p.name} | 存在 ({size_gb:.2f} GB) | "
+                    f"config={'OK' if has_cfg else 'MISSING'} | dim=1024 | dtype=bf16"
+                )
+            else:
+                has_kv = (p / "kv_config.json").exists()
+                has_mtp = (p / "optiq" / "mtp.safetensors").exists()
+                print(
+                    f"[{alias}] {p.name} | 存在 ({size_gb:.2f} GB) | "
+                    f"config={'OK' if has_cfg else 'MISSING'} | "
+                    f"kv_config={'OK' if has_kv else 'NO'} | "
+                    f"mtp={'OK' if has_mtp else 'NO'}"
+                )
         else:
             print(f"[{alias}] {p.name} | 未找到 ({p})")
 
@@ -241,6 +251,55 @@ def cmd_benchmark(args: argparse.Namespace) -> None:
     cmd_generate(args)
 
 
+def cmd_serve_embed(args: argparse.Namespace) -> None:
+    cmd = [
+        sys.executable,
+        "-m",
+        "servers.embedding_server",
+        "--host",
+        args.host,
+        "--port",
+        str(args.port),
+        "--model",
+        str(resolve_model(args.model)),
+        "--max-length",
+        str(args.max_length),
+    ]
+    if args.preload:
+        cmd.append("--preload")
+    os.chdir(REPO_ROOT)
+    os.execv(cmd[0], cmd)
+
+
+def cmd_embed(args: argparse.Namespace) -> None:
+    from openai import OpenAI
+
+    client = OpenAI(base_url=args.base_url, api_key=args.api_key)
+    extra_body: dict[str, object] = {}
+    if args.is_query:
+        extra_body["is_query"] = True
+    if args.instruction:
+        extra_body["instruction"] = args.instruction
+
+    kwargs: dict[str, object] = {
+        "model": args.model,
+        "input": args.texts,
+    }
+    if args.dimensions:
+        kwargs["dimensions"] = args.dimensions
+    if extra_body:
+        kwargs["extra_body"] = extra_body
+
+    t0 = time.perf_counter()
+    resp = client.embeddings.create(**kwargs)
+    elapsed_ms = (time.perf_counter() - t0) * 1000
+    dims = len(resp.data[0].embedding) if resp.data else 0
+    print(f"model={resp.model} | count={len(resp.data)} | dim={dims} | tokens={resp.usage.total_tokens} | {elapsed_ms:.1f}ms")
+    for item in resp.data:
+        preview = ", ".join(f"{x:.4f}" for x in item.embedding[:6])
+        print(f"  [{item.index}] [{preview}, ...]")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Qwen3.5 OptiQ-4bit 本地 MLX 工具")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -290,6 +349,22 @@ def build_parser() -> argparse.ArgumentParser:
     p_bench.add_argument("--temp", type=float, default=0.7)
     p_bench.add_argument("--no-thinking", action="store_true")
 
+    p_serve_emb = sub.add_parser("serve-embed", help="启动本地 Qwen3-Embedding MLX 服务（默认端口 8104）")
+    p_serve_emb.add_argument("--model", default="embed", help="embed 或本地 checkpoint 路径")
+    p_serve_emb.add_argument("--host", default="127.0.0.1")
+    p_serve_emb.add_argument("--port", type=int, default=8104)
+    p_serve_emb.add_argument("--max-length", type=int, default=2048)
+    p_serve_emb.add_argument("--no-preload", dest="preload", action="store_false", default=True)
+
+    p_embed = sub.add_parser("embed", help="调用本地 OpenAI 兼容 /v1/embeddings 服务")
+    p_embed.add_argument("--base-url", default=DEFAULT_EMBED_URL)
+    p_embed.add_argument("--api-key", default=DEFAULT_API_KEY)
+    p_embed.add_argument("--model", default="Qwen3-Embedding-0.6B-bf16")
+    p_embed.add_argument("--dimensions", type=int, default=None, help="可选 MRL 截断维度（如 256 / 512）")
+    p_embed.add_argument("--is-query", action="store_true", help="自动拼接 Qwen3-Embedding 官方 Query Instruct 前缀")
+    p_embed.add_argument("--instruction", default="", help="自定义检索任务指令")
+    p_embed.add_argument("texts", nargs="+", help="待向量化的一条或多条文本")
+
     return parser
 
 
@@ -303,6 +378,8 @@ def main() -> None:
         "generate": cmd_generate,
         "chat": cmd_chat,
         "benchmark": cmd_benchmark,
+        "serve-embed": cmd_serve_embed,
+        "embed": cmd_embed,
     }
     handlers[args.command](args)
 

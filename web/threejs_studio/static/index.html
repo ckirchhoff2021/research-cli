@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Three.js Studio · 物理玩具沙盒 & AI+3D 实验室</title>
+  <link rel="stylesheet" href="static/style.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/",
+        "cannon-es": "https://cdn.jsdelivr.net/npm/cannon-es@0.20.0/dist/cannon-es.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <!-- 全屏 3D 视口 -->
+    <div id="viewport"></div>
+
+    <!-- 顶部状态栏 -->
+    <header class="topbar glass">
+      <div class="brand">
+        <span class="brand-badge">3D</span>
+        <div>
+          <div class="brand-title">Three.js Studio</div>
+          <div class="brand-sub" id="sceneTitle">🏰 积木城堡爆破</div>
+        </div>
+      </div>
+
+      <div class="hud-stats">
+        <span class="pill" id="statObjects">物体 0</span>
+        <span class="pill" id="statGravity">重力 -9.8</span>
+        <span class="pill" id="statFps">60 FPS</span>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btnTogglePanel" title="展开/收起侧边栏">☰ 面板</button>
+        <button class="icon-btn active" id="btnBloom" title="开启/关闭霓虹泛光特效">✨ 泛光</button>
+        <button class="icon-btn" id="btnRecord" title="录制 3D 画面并保存 WebM 视频">⏺️ 录屏</button>
+        <button class="icon-btn active" id="btnAudio" title="物理碰撞音效">🔊 音效</button>
+        <button class="icon-btn" id="btnPause" title="暂停/继续物理模拟">⏸️ 暂停</button>
+        <button class="icon-btn" id="btnReset" title="重置当前场景">↺ 重置</button>
+        <button class="icon-btn primary" id="btnSaveQuick" title="保存当前场景到画廊">💾 保存</button>
+      </div>
+    </header>
+
+    <!-- 左侧控制面板 -->
+    <aside class="sidebar glass" id="sidebar">
+      <div class="tabs">
+        <button class="tab active" data-tab="sandbox">🎮 物理沙盒</button>
+        <button class="tab" data-tab="ai3d">🤖 AI + 3D</button>
+        <button class="tab" data-tab="gallery">🖼️ 画廊</button>
+      </div>
+
+      <!-- TAB 1: 物理玩具与沙盒 -->
+      <section class="tab-pane active" id="tab-sandbox">
+        <div class="section">
+          <div class="section-title">精选物理玩具场景</div>
+          <div class="preset-grid" id="presetList"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">投放玩具配置（配合「点击投放」工具）</div>
+          <div class="chip-row" id="shapeChips">
+            <button class="chip active" data-shape="box">📦 方块</button>
+            <button class="chip" data-shape="sphere">⚪ 球体</button>
+            <button class="chip" data-shape="cylinder">🛢️ 圆柱</button>
+            <button class="chip" data-shape="cone">🔺 圆锥</button>
+            <button class="chip" data-shape="torus">🍩 甜甜圈</button>
+            <button class="chip" data-shape="octahedron">💎 水晶</button>
+          </div>
+          <div class="chip-row mt-8" id="materialChips">
+            <button class="chip active" data-mat="neon">✨ 霓虹</button>
+            <button class="chip" data-mat="rubber">🏀 弹力</button>
+            <button class="chip" data-mat="metal">🥇 金属</button>
+            <button class="chip" data-mat="glass">🧊 玻璃</button>
+            <button class="chip" data-mat="wood">🪵 木质</button>
+            <button class="chip" data-mat="matte">🎨 哑光</button>
+          </div>
+          <div class="color-row mt-8" id="colorPalette"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">重力与时间控制</div>
+          <div class="chip-row" id="gravityPresets">
+            <button class="chip active" data-g="-9.8">🌍 地球</button>
+            <button class="chip" data-g="-1.6">🌙 月球</button>
+            <button class="chip" data-g="0">🌌 零重力</button>
+            <button class="chip" data-g="4.0">🙃 反重力</button>
+          </div>
+          <div class="slider-row mt-8">
+            <label>重力 Y <span id="gravityVal">-9.8</span></label>
+            <input type="range" id="gravitySlider" min="-20" max="10" step="0.2" value="-9.8" />
+          </div>
+          <div class="chip-row mt-8" id="timePresets">
+            <button class="chip" data-scale="0.25">🐢 子弹时间 0.25x</button>
+            <button class="chip active" data-scale="1">▶ 正常 1x</button>
+            <button class="chip" data-scale="1.5">⚡ 加速 1.5x</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">场景氛围主题</div>
+          <div class="chip-row" id="themePresets">
+            <button class="chip active" data-theme="studio_dark">🖤 暗黑工作室</button>
+            <button class="chip" data-theme="cyber_neon">💜 赛博霓虹</button>
+            <button class="chip" data-theme="deep_space">🌌 深空星海</button>
+            <button class="chip" data-theme="sunset_lab">🌅 日落实验</button>
+            <button class="chip" data-theme="pastel_day">☁️ 粉彩白昼</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">一键减压特效</div>
+          <div class="action-grid">
+            <button class="action-btn" id="btnRain">🌧️ 玩具雨</button>
+            <button class="action-btn" id="btnShockwave">💥 中心爆破</button>
+            <button class="action-btn" id="btnAttractor">🕳️ 黑洞引力</button>
+            <button class="action-btn" id="btnTornado">🌪️ 龙卷风</button>
+            <button class="action-btn" id="btnMusicBounce">🎵 音乐律动</button>
+            <button class="action-btn danger" id="btnClear">🧹 清空场景</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">✨ 3D 粒子特效开关</div>
+          <div class="action-grid">
+            <button class="action-btn" id="btnFxFireworks">🎆 烟花秀</button>
+            <button class="action-btn" id="btnFxSnow">❄️ 星尘雪</button>
+            <button class="action-btn" id="btnFxFire">🔥 火焰喷泉</button>
+            <button class="action-btn" id="btnFxTrails">✨ 运动拖尾</button>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">🏆 迷你物理挑战赛</div>
+          <div class="action-grid">
+            <button class="action-btn challenge" id="btnChallengeCastle">🎯 3炮拆塔</button>
+            <button class="action-btn challenge" id="btnChallengeBowling">🎳 保龄全中</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: AI + 3D 实验室 -->
+      <section class="tab-pane" id="tab-ai3d">
+        <div class="section">
+          <div class="section-title">AI 3D 场景与物理导演</div>
+          <div class="mode-switch">
+            <button class="mode-btn active" data-aimode="scene">✨ 生成新场景</button>
+            <button class="mode-btn" data-aimode="command">🎬 实时导演指令</button>
+          </div>
+          <textarea
+            id="aiPrompt"
+            rows="3"
+            placeholder="例如：搭一座8层赛博霓虹玻璃塔，然后发射2颗金色金属炮弹轰塌它..."
+          ></textarea>
+          <button class="primary-btn mt-8" id="btnAiRun">🚀 让 AI 生成 / 执行</button>
+          <div class="ai-status" id="aiStatus">输入中文描述，AI 自动编排 3D 几何体、材质、重力与运动轨迹。</div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">灵感快捷指令</div>
+          <div class="idea-list" id="aiIdeas"></div>
+        </div>
+
+        <div class="section">
+          <div class="section-title">AI 摄像头手势隔空控物（MediaPipe）</div>
+          <p class="hint">
+            本地浏览器实时识别手势：
+            <br />✋ <b>张掌</b>：移动 3D 发光力场球推开物体
+            <br />🤏 <b>捏合</b>：隔空抓取并甩飞 3D 物体
+            <br />✊ <b>握拳</b>：在手心召唤黑洞引力漩涡
+          </p>
+          <button class="action-btn full" id="btnHandTrack">📷 开启摄像头手势控物</button>
+          <div class="hand-preview hidden" id="handPreview">
+            <video id="handVideo" autoplay playsinline muted></video>
+            <canvas id="handCanvas"></canvas>
+            <div class="hand-badge" id="handGestureBadge">等待检测手势...</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: 场景画廊 -->
+      <section class="tab-pane" id="tab-gallery">
+        <div class="section">
+          <div class="section-title">保存当前 3D 场景</div>
+          <div class="save-row">
+            <input type="text" id="saveTitleInput" placeholder="输入作品标题（可选）" />
+            <button class="primary-btn compact" id="btnSaveGallery">💾 保存</button>
+          </div>
+          <p class="hint mt-6">自动归档到 <code>outputs/29_3D物理AI工作室/scenes</code></p>
+        </div>
+        <div class="section">
+          <div class="section-title">已保存场景 <button class="link-btn" id="btnRefreshGallery">刷新</button></div>
+          <div class="gallery-list" id="galleryList">
+            <div class="empty-tip">暂无保存的场景</div>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- 挑战赛顶部进度条 -->
+    <div class="challenge-banner glass hidden" id="challengeBanner"></div>
+
+    <!-- 底部交互工具坞 -->
+    <nav class="tool-dock glass" id="toolDock">
+      <button class="tool-btn active" data-tool="cannon" title="左键点击发射重金属炮弹（右键旋转视角）">
+        <span class="tool-ico">💥</span><span>发射炮弹</span>
+      </button>
+      <button class="tool-btn" data-tool="blaster" title="按住左键连发彩色发光弹珠">
+        <span class="tool-ico">🔫</span><span>连发机枪</span>
+      </button>
+      <button class="tool-btn" data-tool="grab" title="左键抓起任意 3D 物体拖拽并抛掷">
+        <span class="tool-ico">✋</span><span>拖拽抛掷</span>
+      </button>
+      <button class="tool-btn" data-tool="spawn" title="点击在 3D 空间投放所选玩具">
+        <span class="tool-ico">🧱</span><span>点击投放</span>
+      </button>
+      <button class="tool-btn" data-tool="shockwave" title="点击引爆扩散冲击波">
+        <span class="tool-ico">🌊</span><span>冲击波</span>
+      </button>
+      <button class="tool-btn" data-tool="vortex" title="按住鼠标吸聚物体（按住 Shift 变为斥力）">
+        <span class="tool-ico">🕳️</span><span>引力漩涡</span>
+      </button>
+      <button class="tool-btn" data-tool="orbit" title="纯视角旋转缩放漫游">
+        <span class="tool-ico">🎥</span><span>视角漫游</span>
+      </button>
+    </nav>
+
+    <!-- 轻量提示条 -->
+    <div class="toast" id="toast"></div>
+  </div>
+
+  <script type="module" src="static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EchoMate · 全离线本地语音伙伴</title>
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="ambient-bg" id="ambientBg">
+    <div class="aurora aurora-1"></div>
+    <div class="aurora aurora-2"></div>
+    <div class="aurora aurora-3"></div>
+  </div>
+
+  <div class="app-shell">
+    <!-- 左侧控制与导航栏 -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-logo">🎙️</div>
+        <div class="brand-text">
+          <h1>EchoMate</h1>
+          <p>Apple Silicon · 100% 离线语音闭环</p>
+        </div>
+      </div>
+
+      <!-- 本地三引擎状态卡片 -->
+      <section class="panel engine-panel">
+        <div class="panel-header">
+          <span class="panel-title">本地 MLX 引擎</span>
+          <div class="panel-actions">
+            <button class="btn-chip btn-primary-chip" id="btnStartAll" title="一键启动听/想/说三引擎">⚡ 一键全启</button>
+            <button class="btn-chip" id="btnLogs" title="查看引擎日志">日志</button>
+          </div>
+        </div>
+
+        <div class="engine-list" id="engineList">
+          <div class="engine-row" data-key="stt">
+            <span class="dot stopped"></span>
+            <div class="engine-info">
+              <div class="engine-name">SenseVoice · 听</div>
+              <div class="engine-meta">:8101 · 未启动</div>
+            </div>
+            <button class="btn-mini" data-action="toggle-engine" data-key="stt">启动</button>
+          </div>
+          <div class="engine-row" data-key="llm">
+            <span class="dot stopped"></span>
+            <div class="engine-info">
+              <div class="engine-name">Qwen3.5 · 想</div>
+              <div class="engine-meta">:8103 · 未启动</div>
+            </div>
+            <button class="btn-mini" data-action="toggle-engine" data-key="llm">启动</button>
+          </div>
+          <div class="engine-row" data-key="tts">
+            <span class="dot stopped"></span>
+            <div class="engine-info">
+              <div class="engine-name">CosyVoice · 说</div>
+              <div class="engine-meta">:8102 · 未启动</div>
+            </div>
+            <button class="btn-mini" data-action="toggle-engine" data-key="tts">启动</button>
+          </div>
+        </div>
+
+        <div class="engine-config-row">
+          <label class="mini-label">
+            大脑模型
+            <select id="qwenModelSelect" class="mini-select">
+              <option value="4b">Qwen3.5-4B (极速)</option>
+              <option value="9b">Qwen3.5-9B (增强)</option>
+            </select>
+          </label>
+          <label class="mini-label">
+            语音引擎
+            <select id="ttsModelSelect" class="mini-select">
+              <option value="cosyvoice3">CosyVoice3</option>
+              <option value="cosyvoice2">CosyVoice2</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <!-- 音色选择与快速克隆 -->
+      <section class="panel voice-panel">
+        <div class="panel-header">
+          <span class="panel-title">复刻音色</span>
+          <button class="btn-chip" id="btnOpenClone">＋ 录制克隆</button>
+        </div>
+        <div class="voice-picker-row">
+          <select id="voiceSelect" class="select-input">
+            <option value="">加载音色库中...</option>
+          </select>
+          <button class="btn-icon" id="btnPreviewVoice" title="试听参考原声">▶</button>
+        </div>
+        <div class="voice-hint" id="voiceHint">自动复用 25_语音实验室 音色库</div>
+      </section>
+
+      <!-- 角色 / 场景模式 -->
+      <section class="panel persona-panel">
+        <div class="panel-header">
+          <span class="panel-title">互动场景</span>
+          <button class="btn-chip" id="btnNewPersona">＋ 自定义</button>
+        </div>
+        <div class="persona-grid" id="personaList"></div>
+      </section>
+
+      <!-- 历史会话 -->
+      <section class="panel history-panel">
+        <div class="panel-header">
+          <span class="panel-title">历史会话</span>
+          <button class="btn-chip" id="btnNewSession">＋ 新对话</button>
+        </div>
+        <div class="session-list" id="sessionList"></div>
+      </section>
+    </aside>
+
+    <!-- 右侧主交互舞台 -->
+    <main class="main-stage" id="mainStage">
+      <!-- 顶部状态条 -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="btn-icon mobile-only" id="btnToggleSidebar" title="展开/收起侧边栏">☰</button>
+          <div class="active-persona-badge" id="activePersonaBadge">
+            <span class="badge-icon" id="topbarIcon">🌙</span>
+            <div>
+              <div class="badge-title" id="topbarTitle">星光睡前故事机</div>
+              <div class="badge-sub" id="topbarSub">亲子互动绘本 · 开口决定剧情走向</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="topbar-controls">
+          <label class="pill-toggle" title="关闭后仅返回文字，不合成语音">
+            <input type="checkbox" id="toggleAutoTTS" checked />
+            <span>🔊 自动播报</span>
+          </label>
+          <label class="pill-speed" title="调节 CosyVoice 播报语速">
+            <span>语速</span>
+            <input type="range" id="speedRange" min="0.75" max="1.35" step="0.05" value="1.0" />
+            <span id="speedValue">1.0x</span>
+          </label>
+          <button class="btn-ghost" id="btnImmersiveMode" title="切换沉浸式语音通话视图">✨ 沉浸模式</button>
+          <button class="btn-ghost" id="btnExportSession" title="导出对话为 Markdown">⬇ 导出</button>
+        </div>
+      </header>
+
+      <!-- 动态声波光球区（对话模式下紧凑展示，沉浸模式下居中放大） -->
+      <section class="orb-stage" id="orbStage">
+        <div class="orb-wrap" id="orbWrap">
+          <canvas id="orbCanvas" width="320" height="320"></canvas>
+          <div class="orb-center-icon" id="orbCenterIcon">🌙</div>
+        </div>
+        <div class="orb-status-wrap">
+          <div class="orb-status-pill" id="orbStatusText">就绪 · 按住空格或点击下方麦克风开口说话</div>
+          <div class="immersive-caption" id="immersiveCaption"></div>
+        </div>
+      </section>
+
+      <!-- 对话消息流 -->
+      <section class="chat-feed" id="chatFeed"></section>
+
+      <!-- 底部录音与输入控制坞 -->
+      <footer class="input-dock">
+        <div class="quick-choices-bar" id="quickChoicesBar"></div>
+
+        <div class="dock-inner">
+          <button class="mic-btn" id="micBtn" title="点击开始/结束录音，或按住空格键对讲">
+            <span class="mic-ring"></span>
+            <span class="mic-icon" id="micIcon">🎙️</span>
+            <span class="mic-label" id="micLabel">点击说话</span>
+          </button>
+
+          <div class="text-composer">
+            <input
+              type="text"
+              id="textInput"
+              placeholder="也可以直接打字发送（按住空格键可随时语音对讲）..."
+              autocomplete="off"
+            />
+            <button class="send-btn" id="sendBtn" title="发送文字">发送</button>
+          </div>
+        </div>
+      </footer>
+    </main>
+  </div>
+
+  <!-- 弹窗 1：快速录制克隆新音色 -->
+  <div class="modal-backdrop hidden" id="cloneModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🎤 5 秒声音复刻</h3>
+        <button class="btn-icon" data-close-modal="cloneModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="modal-desc">录制或上传一段 3~10 秒的清晰人声，将自动入库到共享音色库（与 Speech Studio 互通）。</p>
+        <div class="form-group">
+          <label>音色名称</label>
+          <input type="text" id="cloneName" class="text-input" placeholder="例如：爸爸讲故事、妈妈温柔声、小精灵" />
+        </div>
+        <div class="form-group">
+          <label>音频来源</label>
+          <div class="clone-record-row">
+            <button class="btn-secondary" id="btnCloneRecord">🔴 开始录制（建议 5~8 秒）</button>
+            <span class="or-sep">或</span>
+            <label class="btn-secondary file-label">
+              📁 上传音频
+              <input type="file" id="cloneFileInput" accept="audio/*" hidden />
+            </label>
+          </div>
+          <div class="clone-audio-preview hidden" id="clonePreviewBox">
+            <audio id="clonePreviewAudio" controls></audio>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>参考原话（可留空，将由本地 SenseVoice 自动识别）</label>
+          <textarea id="cloneRefText" class="text-input" rows="2" placeholder="留空则自动识别，也可手动填写以获得更高克隆精度..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" data-close-modal="cloneModal">取消</button>
+        <button class="btn-primary" id="btnSubmitClone">保存到音色库</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 2：自定义角色 -->
+  <div class="modal-backdrop hidden" id="personaModal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>✨ 新建自定义语音角色</h3>
+        <button class="btn-icon" data-close-modal="personaModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>角色名称</label>
+            <input type="text" id="pName" class="text-input" placeholder="例如：十万个为什么博士" />
+          </div>
+          <div class="form-group">
+            <label>图标 Emoji</label>
+            <input type="text" id="pIcon" class="text-input" value="🦊" maxlength="4" />
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label>主语言</label>
+            <select id="pLang" class="text-input">
+              <option value="zh">中文 (zh)</option>
+              <option value="en">英文 (en)</option>
+              <option value="ja">日文 (ja)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>主题色</label>
+            <input type="color" id="pAccent" class="color-input" value="#a78bfa" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>一句话简介</label>
+          <input type="text" id="pTagline" class="text-input" placeholder="用通俗有趣的比喻回答孩子的奇思妙想" />
+        </div>
+        <div class="form-group">
+          <label>开场白</label>
+          <input type="text" id="pGreeting" class="text-input" placeholder="你好呀！今天脑海里有什么好奇的问题想问我吗？" />
+        </div>
+        <div class="form-group">
+          <label>人设提示词（System Prompt）</label>
+          <textarea id="pPrompt" class="text-input" rows="4" placeholder="描述角色性格、回答长度（建议要求口语化、不使用 Markdown 符号，适合语音朗读）..."></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" data-close-modal="personaModal">取消</button>
+        <button class="btn-primary" id="btnSavePersona">创建角色</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 弹窗 3：引擎日志查看 -->
+  <div class="modal-backdrop hidden" id="logsModal">
+    <div class="modal-card modal-wide">
+      <div class="modal-header">
+        <h3>📟 本地 MLX 引擎实时日志</h3>
+        <button class="btn-icon" data-close-modal="logsModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="log-tabs">
+          <button class="log-tab active" data-log-key="stt">SenseVoice STT</button>
+          <button class="log-tab" data-log-key="llm">Qwen3.5 LLM</button>
+          <button class="log-tab" data-log-key="tts">CosyVoice TTS</button>
+        </div>
+        <pre class="log-viewer" id="logViewer">等待日志...</pre>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-ghost" id="btnStopAllEngines">⏹ 停止全部引擎</button>
+        <button class="btn-primary" data-close-modal="logsModal">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局 Toast & 隐藏播放器 -->
+  <div class="toast-container" id="toastContainer"></div>
+  <audio id="voicePlayer" crossorigin="anonymous"></audio>
+  <audio id="previewPlayer"></audio>
+
+  <script src="/app.js"></script>
+</body>
+</html>

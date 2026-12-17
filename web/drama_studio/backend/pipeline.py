@@ -514,20 +514,106 @@ def gen_all_voices(project: dict, log,
                         feedback=feedback, voice_override=voice_override)
 
 
+# ── 环节3.5：分镜首帧关键帧（I2V 控图，大幅提升 Seedance 稳定度） ──
+def gen_shot_keyframe(project: dict, shot_index: int, log, feedback: str = "") -> None:
+    """为指定分镜生成 2K 首帧关键帧图，供 Seedance first_frame 图生视频使用。"""
+    base = ensure_dirs(project["id"])
+    kf_dir = base / "keyframes"
+    kf_dir.mkdir(parents=True, exist_ok=True)
+    shot = project["shots"][shot_index]
+    uid = shot.get("uid") or ("shot_" + uuid.uuid4().hex[:10])
+    shot["uid"] = uid
+    dest = kf_dir / f"{uid}.jpg"
+
+    art_id = project.get("art_style", DEFAULT_ART_STYLE)
+    spec = get_style(art_id)
+    art_anchor = project.get("script", {}).get("art_anchor") or art_style_anchor(art_id)
+    style_anchor = sanitize_nonreal(project.get("script", {}).get("style_anchor", ""))
+    chars = {c["name"]: c for c in project.get("script", {}).get("characters", [])}
+
+    char_descs = []
+    ref_imgs = []
+    for cn in shot.get("characters", []):
+        cobj = chars.get(cn, {})
+        app = sanitize_nonreal(cobj.get("appearance", ""))
+        if app:
+            char_descs.append(f"{cn}（{app}）")
+        ri = cobj.get("ref_image", "")
+        if ri and os.path.exists(ri):
+            ref_imgs.append(ri)
+
+    camera = (shot.get("camera") or "电影构图").strip()
+    ratio = project.get("ratio", "16:9")
+    ratio_hint = "竖屏9:16构图" if ratio == "9:16" else "横屏16:9宽银幕构图" if ratio == "16:9" else f"{ratio}构图"
+    prompt = (
+        f"{art_anchor}。{style_anchor}。{ratio_hint}，{camera}。"
+        f"场景：{shot.get('scene', '')}。"
+        + (f"出场人物：{'；'.join(char_descs)}。" if char_descs else "")
+        + f"关键帧定格瞬间：{shot.get('action', '')}。情绪氛围：{shot.get('emotion', '自然')}。"
+        f"单张完整电影分镜静帧，无文字、无字幕、无水印、无多格分镜。{spec['char']}。"
+    )
+    if feedback.strip():
+        prompt += f"本次调整要求：{feedback.strip()}。"
+
+    log(f"🖼  生成镜头{shot_index+1:02d} 首帧关键帧：{shot.get('title', '')}")
+    if feedback.strip():
+        log(f"   反馈：{feedback.strip()}")
+
+    before_img = ({str(p) for p in IMG_OUT_DIR.glob("dream_*.jpg")} if IMG_OUT_DIR.exists() else set())
+    cmd = [str(VENV_PY), str(IMAGE_GEN_SCRIPT), "--prompt", prompt, "--size", "2K"]
+    if ref_imgs:
+        cmd += ["--image", ref_imgs[0]]
+    rc, _ = run_proc(cmd, log, timeout=300, heartbeat=20)
+    fresh = [
+        p for p in (IMG_OUT_DIR.glob("dream_*.jpg") if IMG_OUT_DIR.exists() else [])
+        if str(p) not in before_img and os.path.getsize(p) > 20_000
+    ]
+    if not fresh:
+        raise RuntimeError(f"镜头{shot_index+1:02d} 首帧图生成失败（rc={rc}）")
+    shutil.copy(max(fresh, key=os.path.getmtime), dest)
+    shot["keyframe_image"] = str(dest)
+    rebuild_prompts(project)
+    save(project)
+    log(f"   ✓ 首帧就绪：{dest.name}（后续视频生成将自动启用 Seedance I2V 首帧模式）")
+
+
+def gen_all_keyframes(project: dict, log, force: bool = False) -> None:
+    for si, shot in enumerate(project["shots"]):
+        kf = shot.get("keyframe_image", "")
+        if not force and kf and os.path.exists(kf):
+            log(f"⏭  镜头{si+1:02d} 首帧已存在，跳过")
+            continue
+        gen_shot_keyframe(project, si, log)
+
+
+def select_shot_take(project: dict, shot_index: int, take_index: int) -> None:
+    """在当前镜头的历史版本（takes）中切换启用版本。"""
+    shot = project["shots"][shot_index]
+    takes = shot.get("takes") or []
+    if not 0 <= take_index < len(takes):
+        raise ValueError("无效的 Take 编号")
+    chosen = takes[take_index]
+    if not chosen.get("file") or not os.path.exists(chosen["file"]):
+        raise FileNotFoundError("该版本视频文件已不存在")
+    shot["video_file"] = chosen["file"]
+    shot["active_take"] = take_index
+    shot["status"] = "done"
+    save(project)
+
+
 # ── 环节4：视频片段 ───────────────────────────────────
 def gen_shot_video(project: dict, shot_index: int, log,
-                   force: bool = False, feedback: str = "") -> None:
+                   force: bool = False, feedback: str = "",
+                   generate_audio: bool = True) -> None:
     base = ensure_dirs(project["id"])
     segs_dir = base / "segments"
     shot = project["shots"][shot_index]
     uid = shot.get("uid") or ("shot_" + uuid.uuid4().hex[:10])
     shot["uid"] = uid
-    dest = segs_dir / f"{uid}.mp4"
     feedback = (feedback or "").strip()
     if feedback:
         force = True
-    # 以镜头自己记录的 video_file 为准（可能是旧版的 shot_XX.mp4），
-    # 不能按当前位置的文件判断，否则排序后会把别的镜头的视频误当成自己的。
+
     existing = Path(shot["video_file"]) if shot.get("video_file") else None
     if (
         not force
@@ -539,56 +625,56 @@ def gen_shot_video(project: dict, shot_index: int, log,
         save(project)
         log(f"⏭  镜头{shot_index+1:02d} 视频已存在（{existing.name}），跳过")
         return
-    if force and dest.exists():
-        dest.unlink()
+
+    # 多版本 Take 管理：保留最近 3 个版本供前端 A/B 对比
+    takes = list(shot.get("takes") or [])
+    if not takes and existing is not None and existing.exists():
+        takes.append({"file": str(existing), "created_at": existing.stat().st_mtime, "via": "历史版本"})
+    take_no = len(takes) + 1
+    dest = segs_dir / f"{uid}_t{take_no}.mp4"
 
     chars = {c["name"]: c for c in project.get("script", {}).get("characters", [])}
-    char_refs: list[tuple[str, str]] = []   # (角色名, 定妆照路径)
+    char_refs: list[tuple[str, str]] = []
     for cn in shot.get("characters", []):
         ri = chars.get(cn, {}).get("ref_image", "")
         if ri and os.path.exists(ri):
             char_refs.append((cn, ri))
     chars_dir = base / "characters"
+    keyframe = shot.get("keyframe_image", "")
+    has_keyframe = bool(keyframe and os.path.exists(keyframe))
 
+    # 生成前同步刷新一次 Prompt，保证图片1/2 索引与首帧状态一致
+    rebuild_prompts(project)
     prompt = shot.get("prompt", "")
 
-    def build_cmd(p: str, image_paths: list[str]) -> list[str]:
-        cmd = [str(VENV_PY), str(VIDEO_GEN_SCRIPT),
-               "--prompt", p,
-               "--ratio", project["ratio"],
-               "--duration", str(shot.get("duration", 10)),
-               "--resolution", project["resolution"]]
+    def build_cmd(p: str, image_paths: list[str], use_kf: str | None) -> list[str]:
+        cmd = [
+            str(VENV_PY), str(VIDEO_GEN_SCRIPT),
+            "--prompt", p,
+            "--ratio", project["ratio"],
+            "--duration", str(shot.get("duration", 6)),
+            "--resolution", project["resolution"],
+            "--output", str(dest),
+        ]
+        if use_kf:
+            cmd += ["--first-frame", use_kf]
         if image_paths:
             cmd += ["--images", ",".join(image_paths)]
+        if not generate_audio:
+            cmd.append("--no-audio")
         return cmd
 
-    log(f"🎥 生成镜头{shot_index+1:02d}：{shot.get('title', '')}")
-    log(f"   角色：{'、'.join(shot.get('characters', [])) or '（无）'}")
-    if feedback: log(f"   反馈：{feedback}")
+    log(f"🎥 生成镜头{shot_index+1:02d}（Take {take_no}）：{shot.get('title', '')}")
+    log(f"   模式：{'首帧 I2V + 角色参考' if has_keyframe else '角色参考' if char_refs else '纯文生视频'}｜原生音频={'ON' if generate_audio else 'OFF'}")
+    if feedback:
+        log(f"   反馈：{feedback}")
 
-    # 关键：记录运行前已存在的产物，只接受本次新生成的文件，
-    # 避免 API 失败时误把历史旧视频当成新结果（假成功）。
-    def _snapshot() -> set[str]:
-        if not VID_OUT_DIR.exists():
-            return set()
-        return {str(p) for p in VID_OUT_DIR.glob("dance_*.mp4")}
-
-    def _new_mp4(before: set[str]) -> str | None:
-        if not VID_OUT_DIR.exists():
-            return None
-        fresh = [p for p in VID_OUT_DIR.glob("dance_*.mp4")
-                 if str(p) not in before and os.path.getsize(p) > 100_000]
-        if not fresh:
-            return None
-        return str(max(fresh, key=os.path.getmtime))
-
-    # ── 降级阶梯：原图 → 自动卡通化图 → 纯文本 ──────────────
+    # ── 降级阶梯：首帧/原图 → 自动卡通化图 → 纯文本 ──────────
     _art_id = project.get("art_style", DEFAULT_ART_STYLE)
     _spec = get_style(_art_id)
     CG_PREFIX = art_style_anchor(_art_id) + "。"
 
     def cartoonize(src: str, cn: str) -> str | None:
-        """把定妆照自动风格化为项目所选画风（五官/服装/姿势不变），产出 ref_<角色>_toon.jpg。"""
         toon = chars_dir / f"ref_{cn}_toon.jpg"
         if toon.exists() and os.path.getsize(toon) > 20_000:
             return str(toon)
@@ -613,29 +699,33 @@ def gen_shot_video(project: dict, shot_index: int, log,
     last_err = ""
     produced = None
     privacy_blocked = False
-    level = 0 if char_refs else 2          # 0=原图 1=卡通化图 2=纯文本
+    level = 0 if (has_keyframe or char_refs) else 2
+    active_kf = keyframe if has_keyframe else None
     active_refs = [p for _, p in char_refs]
     word_retried = False
-    for attempt in range(4):
+    for _attempt in range(4):
         use_prompt = prompt
         if level == 2:
             use_prompt = CG_PREFIX + use_prompt
         if feedback:
             use_prompt = f"{use_prompt}。本次调整要求：{feedback}。"
         image_paths = active_refs if level < 2 else []
-        cmd = build_cmd(use_prompt, image_paths)
-        before = _snapshot()
+        use_kf = active_kf if level == 0 else None
+        if dest.exists():
+            dest.unlink()
+        cmd = build_cmd(use_prompt, image_paths, use_kf)
         rc, out_lines = run_proc(cmd, log, timeout=1800, heartbeat=20)
-        produced = _new_mp4(before)
-        if rc == 0 and produced:
+        if rc == 0 and dest.exists() and dest.stat().st_size > 100_000:
+            produced = str(dest)
             break
         joined = "\n".join(out_lines)
         last_err = joined[-300:]
         privacy_blocked = any(k in joined for k in (
             "Sensitive", "Privacy", "PrivacyInformation", "隐私"))
         if privacy_blocked:
-            if level == 0 and char_refs:
-                log("   ⚠️ 定妆照被判定可能含真人，自动卡通化后重试（第1级降级）…")
+            if level == 0 and (char_refs or active_kf):
+                log("   ⚠️ 参考图触发真人隐私审核，自动卡通化后重试（第1级降级）…")
+                active_kf = None
                 tooned = []
                 for cn, src in char_refs:
                     t = cartoonize(src, cn)
@@ -652,7 +742,6 @@ def gen_shot_video(project: dict, shot_index: int, log,
                 active_refs = []
                 level = 2
                 continue
-        # 非隐私类错误：改写敏感词后同级别重试一次
         if not word_retried:
             word_retried = True
             log("   未取得产物，调整措辞后重试…")
@@ -668,21 +757,30 @@ def gen_shot_video(project: dict, shot_index: int, log,
             save(project)
             raise RuntimeError(
                 f"镜头{shot_index+1:02d} 生成失败：定妆照持续被判定可能含真人。"
-                f"已依次尝试【原图 → 自动卡通化图 → 纯文本】三级降级仍未成功。"
-                f"请到角色环节点「重生成定妆照」（系统已内置强卡通提示），"
-                f"或把外观描述改得更动画化后再试。原始错误：{last_err[-200:]}")
+                f"已依次尝试【首帧/原图 → 自动卡通化图 → 纯文本】三级降级仍未成功。"
+                f"原始错误：{last_err[-200:]}")
         shot["error"] = f"generation failed: {last_err[:120]}"
         save(project)
         raise RuntimeError(f"镜头{shot_index+1:02d} 视频生成失败：{last_err[-200:]}")
 
-    shutil.copy(produced, dest)
+    via = (
+        "首帧I2V" if (level == 0 and has_keyframe)
+        else "原始定妆照" if level == 0
+        else "卡通化定妆照" if level == 1
+        else "纯文本"
+    )
+    takes.append({"file": str(dest), "created_at": time.time(), "via": via})
+    # 只保留最近 3 个 Take 的索引（磁盘旧文件不强删）
+    if len(takes) > 3:
+        takes = takes[-3:]
+    shot["takes"] = takes
+    shot["active_take"] = len(takes) - 1
     shot["video_file"] = str(dest)
     shot["status"] = "done"
     shot["error"] = ""
     project["status"] = "generating"
     save(project)
-    via = ("原始定妆照" if level == 0 else "卡通化定妆照" if level == 1 else "纯文本")
-    log(f"✅ 镜头{shot_index+1:02d} 完成（{via}）→ {dest.name} ({os.path.getsize(dest)/1024/1024:.1f}MB)")
+    log(f"✅ 镜头{shot_index+1:02d} 完成（{via} · Take {len(takes)}）→ {dest.name} ({os.path.getsize(dest)/1024/1024:.1f}MB)")
 
 
 def change_art_style(project: dict, art_id: str, log) -> None:

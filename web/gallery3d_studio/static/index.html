@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🏛️ 3D 虚拟美术馆 · Personal AI Museum</title>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: #ece8e1; color: #1e293b; font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; }
+    #viewport { position: fixed; inset: 0; }
+    .glass { background: rgba(255, 255, 255, 0.78); backdrop-filter: blur(16px); border: 1px solid rgba(15, 23, 42, 0.1); box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12); color: #0f172a; }
+    body.night .glass { background: rgba(15, 23, 42, 0.78); border-color: rgba(148, 163, 184, 0.22); color: #f1f5f9; }
+    .topbar { position: fixed; top: 14px; left: 14px; right: 14px; height: 54px; border-radius: 14px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; z-index: 20; gap: 10px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+    .badge { width: 32px; height: 32px; border-radius: 10px; background: linear-gradient(135deg, #f59e0b, #ec4899); display: grid; place-items: center; color: #fff; }
+    .sub { font-size: 11.5px; opacity: 0.7; font-weight: 400; }
+    .controls-hint { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 8px 18px; border-radius: 999px; font-size: 12px; font-weight: 500; z-index: 20; white-space: nowrap; }
+    .btn { border: 1px solid rgba(15,23,42,0.14); background: rgba(255,255,255,0.65); color: inherit; border-radius: 9px; padding: 6px 12px; font-size: 12px; font-weight: 600; cursor: pointer; transition: all 0.15s ease; }
+    body.night .btn { border-color: rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); }
+    .btn:hover { transform: translateY(-1px); background: rgba(245,158,11,0.18); border-color: #f59e0b; }
+    .modal { position: fixed; inset: 0; background: rgba(15,23,42,0.72); backdrop-filter: blur(10px); display: none; place-items: center; z-index: 50; padding: 24px; }
+    .modal.show { display: grid; }
+    .modal-card { max-width: 840px; width: 100%; border-radius: 16px; overflow: hidden; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .modal-card img { max-height: 68vh; width: 100%; object-fit: contain; border-radius: 10px; background: #0f172a; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+  </style>
+</head>
+<body>
+  <div id="viewport"></div>
+  <header class="topbar glass">
+    <div class="brand">
+      <div class="badge">🏛️</div>
+      <div>
+        <div>个人 AI 3D 虚拟美术馆</div>
+        <div class="sub" id="artCount">正在从 outputs/ 策展布展...</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn" id="btnTheme">🌙 切换夜间馆</button>
+      <button class="btn" id="btnAutoWalk">🚶 自动漫步导览</button>
+      <button class="btn" id="btnRefresh">🔄 重新策展</button>
+    </div>
+  </header>
+
+  <div class="controls-hint glass">🖱️ 左键拖拽环视 · 滚轮缩放 · ⌨️ WASD / 方向键漫步 · 🖼️ 点击任意画框放大欣赏</div>
+
+  <div class="modal" id="artModal">
+    <div class="modal-card glass">
+      <div class="modal-head">
+        <div>
+          <div id="modalTitle" style="font-weight:700;font-size:15px;">作品</div>
+          <div id="modalFolder" class="sub"></div>
+        </div>
+        <button class="btn" id="btnCloseModal">✕ 关闭</button>
+      </div>
+      <img id="modalImg" src="" alt="" />
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+    const THEMES = {
+      day: {
+        bg: 0xe8e4dc,
+        fog: 0xe8e4dc,
+        wall: 0xf6f3ee,
+        floor: 0xdccbb8,
+        ceiling: 0xebe7df,
+        beam: 0xcbd5e1,
+        skylight: 0xffffff,
+        hemiSky: 0xffffff,
+        hemiGround: 0xd6c7b2,
+        hemiInt: 1.45,
+        dirInt: 1.15,
+        spotColor: 0xfff8eb,
+        spotInt: 9.0,
+        frameColor: 0xd97706,
+        stripColor: 0xf59e0b,
+      },
+      night: {
+        bg: 0x111827,
+        fog: 0x111827,
+        wall: 0x1f2937,
+        floor: 0x151c2c,
+        ceiling: 0x0f172a,
+        beam: 0x334155,
+        skylight: 0x38bdf8,
+        hemiSky: 0xcbd5e1,
+        hemiGround: 0x1e293b,
+        hemiInt: 0.95,
+        dirInt: 0.8,
+        spotColor: 0xffedd5,
+        spotInt: 14.0,
+        frameColor: 0xf59e0b,
+        stripColor: 0x38bdf8,
+      },
+    };
+    let currentMode = "day";
+    let cachedArtworks = [];
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(THEMES.day.bg);
+    scene.fog = new THREE.Fog(THEMES.day.fog, 22, 78);
+
+    const camera = new THREE.PerspectiveCamera(56, innerWidth / innerHeight, 0.1, 140);
+    camera.position.set(0, 2.55, 7.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    document.getElementById("viewport").appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 2.35, -3.5);
+    controls.maxPolarAngle = Math.PI * 0.56;
+
+    // 柔和明亮的全局光照
+    const hemiLight = new THREE.HemisphereLight(THEMES.day.hemiSky, THEMES.day.hemiGround, THEMES.day.hemiInt);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfffdf7, THEMES.day.dirInt);
+    dirLight.position.set(6, 16, 10);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    let hallGroup = new THREE.Group();
+    scene.add(hallGroup);
+    const frameMeshes = [];
+    const sculptures = [];
+    let dustPoints = null;
+    let autoWalk = false;
+    let hallLength = 34;
+    const keys = {};
+
+    window.addEventListener("keydown", (e) => { keys[e.code] = true; });
+    window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+
+    // 创建极简美术馆木质长椅
+    function makeBench(z) {
+      const g = new THREE.Group();
+      const seat = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 0.14, 0.85),
+        new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.55 })
+      );
+      seat.position.y = 0.55;
+      seat.castShadow = true;
+      const cushion = new THREE.Mesh(
+        new THREE.BoxGeometry(2.26, 0.08, 0.76),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 })
+      );
+      cushion.position.y = 0.65;
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.3 });
+      for (const lx of [-0.95, 0.95]) {
+        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.52, 0.72), legMat);
+        leg.position.set(lx, 0.26, 0);
+        g.add(leg);
+      }
+      g.add(seat, cushion);
+      g.position.set(0, 0, z);
+      return g;
+    }
+
+    // 创建现代雕塑 + 大理石底座
+    function makeSculpturePedestal(z, idx) {
+      const g = new THREE.Group();
+      const ped = new THREE.Mesh(
+        new THREE.BoxGeometry(1.15, 1.35, 1.15),
+        new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22, metalness: 0.08 })
+      );
+      ped.position.y = 0.675;
+      ped.castShadow = true;
+      ped.receiveShadow = true;
+      g.add(ped);
+
+      const trim = new THREE.Mesh(
+        new THREE.BoxGeometry(1.22, 0.07, 1.22),
+        new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.85, roughness: 0.2 })
+      );
+      trim.position.y = 1.36;
+      g.add(trim);
+
+      let artObj;
+      if (idx % 3 === 0) {
+        artObj = new THREE.Mesh(
+          new THREE.TorusKnotGeometry(0.46, 0.14, 90, 16),
+          new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.88, roughness: 0.16 })
+        );
+      } else if (idx % 3 === 1) {
+        artObj = new THREE.Mesh(
+          new THREE.OctahedronGeometry(0.58, 0),
+          new THREE.MeshPhysicalMaterial({ color: 0x38bdf8, roughness: 0.08, metalness: 0.15, transmission: 0.5, transparent: true, opacity: 0.9 })
+        );
+      } else {
+        artObj = new THREE.Mesh(
+          new THREE.IcosahedronGeometry(0.54, 1),
+          new THREE.MeshStandardMaterial({ color: 0xec4899, metalness: 0.65, roughness: 0.22, wireframe: true })
+        );
+      }
+      artObj.position.y = 2.15;
+      artObj.castShadow = true;
+      g.add(artObj);
+      sculptures.push(artObj);
+
+      g.position.set(0, 0, z);
+      return g;
+    }
+
+    // 创建室内绿植盆栽
+    function makePlant(x, z) {
+      const g = new THREE.Group();
+      const pot = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.38, 0.28, 0.68, 18),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.4 })
+      );
+      pot.position.y = 0.34;
+      g.add(pot);
+
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x16a34a, roughness: 0.6 });
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.85, 6), leafMat);
+        leaf.position.set(Math.cos(ang) * 0.22, 0.95 + (i % 2) * 0.22, Math.sin(ang) * 0.22);
+        leaf.rotation.z = -Math.cos(ang) * 0.45;
+        leaf.rotation.x = Math.sin(ang) * 0.45;
+        g.add(leaf);
+      }
+      g.position.set(x, 0, z);
+      return g;
+    }
+
+    function buildGallery(artworks) {
+      const T = THEMES[currentMode];
+      scene.background.setHex(T.bg);
+      scene.fog.color.setHex(T.fog);
+      hemiLight.color.setHex(T.hemiSky);
+      hemiLight.groundColor.setHex(T.hemiGround);
+      hemiLight.intensity = T.hemiInt;
+      dirLight.intensity = T.dirInt;
+
+      scene.remove(hallGroup);
+      hallGroup = new THREE.Group();
+      scene.add(hallGroup);
+      frameMeshes.length = 0;
+      sculptures.length = 0;
+
+      const pairs = Math.max(4, Math.ceil(artworks.length / 2));
+      const spacing = 5.6;
+      hallLength = pairs * spacing + 12;
+      const hallW = 12.4, hallH = 6.6;
+      const centerZ = -hallLength / 2 + 8;
+
+      // 温润木纹/水磨石地板 + 细网格装饰线
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallW, hallLength),
+        new THREE.MeshStandardMaterial({ color: T.floor, roughness: 0.35, metalness: 0.08 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.position.set(0, 0, centerZ);
+      floor.receiveShadow = true;
+      hallGroup.add(floor);
+
+      // 中央地毯通道
+      const runner = new THREE.Mesh(
+        new THREE.PlaneGeometry(3.4, hallLength - 4),
+        new THREE.MeshStandardMaterial({ color: currentMode === "day" ? 0xe2e8f0 : 0x1e293b, roughness: 0.85 })
+      );
+      runner.rotation.x = -Math.PI / 2;
+      runner.position.set(0, 0.01, centerZ);
+      hallGroup.add(runner);
+
+      // 天花板与明亮采光天窗 + 横梁
+      const ceiling = new THREE.Mesh(
+        new THREE.PlaneGeometry(hallW, hallLength),
+        new THREE.MeshStandardMaterial({ color: T.ceiling, roughness: 0.85 })
+      );
+      ceiling.rotation.x = Math.PI / 2;
+      ceiling.position.set(0, hallH, centerZ);
+      hallGroup.add(ceiling);
+
+      const skylight = new THREE.Mesh(
+        new THREE.PlaneGeometry(4.2, hallLength - 6),
+        new THREE.MeshBasicMaterial({ color: T.skylight })
+      );
+      skylight.rotation.x = Math.PI / 2;
+      skylight.position.set(0, hallH - 0.03, centerZ);
+      hallGroup.add(skylight);
+
+      const beamMat = new THREE.MeshStandardMaterial({ color: T.beam, roughness: 0.5 });
+      for (let z = 6; z > -hallLength + 9; z -= spacing) {
+        const beam = new THREE.Mesh(new THREE.BoxGeometry(hallW, 0.24, 0.28), beamMat);
+        beam.position.set(0, hallH - 0.14, z);
+        hallGroup.add(beam);
+      }
+
+      // 左右展墙 + 端头背景墙 + 踢脚线
+      const wallMat = new THREE.MeshStandardMaterial({ color: T.wall, roughness: 0.88 });
+      for (const side of [-1, 1]) {
+        const wall = new THREE.Mesh(new THREE.PlaneGeometry(hallLength, hallH), wallMat);
+        wall.position.set(side * (hallW / 2), hallH / 2, centerZ);
+        wall.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+        wall.receiveShadow = true;
+        hallGroup.add(wall);
+
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.1, 0.14, hallLength),
+          new THREE.MeshBasicMaterial({ color: T.stripColor })
+        );
+        strip.position.set(side * (hallW / 2 - 0.06), 0.08, centerZ);
+        hallGroup.add(strip);
+      }
+      // 尽头主题墙
+      const endWall = new THREE.Mesh(new THREE.PlaneGeometry(hallW, hallH), wallMat);
+      endWall.position.set(0, hallH / 2, centerZ - hallLength / 2);
+      hallGroup.add(endWall);
+
+      // 布置中轴雕塑、休息长椅与角落绿植
+      hallGroup.add(makePlant(-hallW / 2 + 1.0, 5.2));
+      hallGroup.add(makePlant(hallW / 2 - 1.0, 5.2));
+      for (let i = 0; i < pairs; i++) {
+        const z = 1.6 - i * spacing;
+        if (i % 2 === 0) {
+          hallGroup.add(makeSculpturePedestal(z, i / 2));
+        } else {
+          hallGroup.add(makeBench(z));
+        }
+        if (i % 3 === 2) {
+          hallGroup.add(makePlant(-hallW / 2 + 0.9, z - 2.6));
+          hallGroup.add(makePlant(hallW / 2 - 0.9, z - 2.6));
+        }
+      }
+
+      // 挂画：双层画框 + 白色卡纸 + 顶部画灯 + 铭牌
+      const loader = new THREE.TextureLoader();
+      const prefix = window.__MEDIALAB_PREFIX__ || "";
+      const frameMat = new THREE.MeshStandardMaterial({ color: T.frameColor, metalness: 0.72, roughness: 0.25 });
+      const matBoardMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 });
+      const lampBarMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.25 });
+      const lampGlowMat = new THREE.MeshBasicMaterial({ color: 0xfffbeb });
+      const plaqueMat = new THREE.MeshStandardMaterial({ color: 0xd97706, metalness: 0.8, roughness: 0.3 });
+
+      artworks.forEach((art, idx) => {
+        const side = idx % 2 === 0 ? -1 : 1;
+        const row = Math.floor(idx / 2);
+        const z = 1.6 - row * spacing;
+        const x = side * (hallW / 2 - 0.14);
+
+        const group = new THREE.Group();
+        group.position.set(x, 2.85, z);
+        group.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+
+        // 外框 + 白色留白卡纸
+        const outer = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.7, 0.14), frameMat);
+        outer.castShadow = true;
+        const matBoard = new THREE.Mesh(new THREE.BoxGeometry(3.52, 2.42, 0.16), matBoardMat);
+        group.add(outer, matBoard);
+
+        // 作品画布
+        const imgUrl = art.url.startsWith("/api/") ? prefix + art.url : art.url;
+        const tex = loader.load(imgUrl);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const canvas = new THREE.Mesh(
+          new THREE.PlaneGeometry(3.18, 2.12),
+          new THREE.MeshBasicMaterial({ map: tex })
+        );
+        canvas.position.z = 0.095;
+        canvas.userData.art = { ...art, resolvedUrl: imgUrl };
+        group.add(canvas);
+        frameMeshes.push(canvas);
+
+        // 顶部专属展厅画灯
+        const lampBar = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.08, 0.14), lampBarMat);
+        lampBar.position.set(0, 1.68, 0.32);
+        const lampGlow = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.03, 0.08), lampGlowMat);
+        lampGlow.position.set(0, 1.63, 0.32);
+        group.add(lampBar, lampGlow);
+
+        // 右下角黄铜作品铭牌
+        const plaque = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.24, 0.04), plaqueMat);
+        plaque.position.set(2.22, -0.95, 0.03);
+        group.add(plaque);
+
+        // 每排一盏顶部暖白氛围灯
+        if (idx % 2 === 0) {
+          const pt = new THREE.PointLight(T.spotColor, T.spotInt, 16, 1.5);
+          pt.position.set(0, hallH - 0.7, z);
+          hallGroup.add(pt);
+        }
+
+        hallGroup.add(group);
+      });
+
+      // 微光浮尘粒子
+      const dCount = 320;
+      const dGeo = new THREE.BufferGeometry();
+      const dPos = new Float32Array(dCount * 3);
+      for (let i = 0; i < dCount; i++) {
+        dPos[i * 3] = (Math.random() - 0.5) * (hallW - 2);
+        dPos[i * 3 + 1] = 0.6 + Math.random() * (hallH - 1.2);
+        dPos[i * 3 + 2] = centerZ + (Math.random() - 0.5) * (hallLength - 4);
+      }
+      dGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
+      dustPoints = new THREE.Points(
+        dGeo,
+        new THREE.PointsMaterial({ color: currentMode === "day" ? 0xf59e0b : 0x38bdf8, size: 0.06, transparent: true, opacity: 0.55 })
+      );
+      hallGroup.add(dustPoints);
+    }
+
+    // 点击画框放大查看
+    const raycaster = new THREE.Raycaster();
+    let downPos = { x: 0, y: 0 };
+    renderer.domElement.addEventListener("pointerdown", (e) => { downPos = { x: e.clientX, y: e.clientY }; });
+    renderer.domElement.addEventListener("pointerup", (e) => {
+      if (Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y) > 6) return;
+      const ndc = new THREE.Vector2((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+      raycaster.setFromCamera(ndc, camera);
+      const hits = raycaster.intersectObjects(frameMeshes, false);
+      if (hits.length > 0) {
+        const art = hits[0].object.userData.art;
+        document.getElementById("modalTitle").textContent = art.name;
+        document.getElementById("modalFolder").textContent = `${art.folder} · ${art.rel_path}`;
+        document.getElementById("modalImg").src = art.resolvedUrl;
+        document.getElementById("artModal").classList.add("show");
+      }
+    });
+
+    document.getElementById("btnCloseModal").onclick = () => document.getElementById("artModal").classList.remove("show");
+    document.getElementById("artModal").onclick = (e) => { if (e.target.id === "artModal") e.target.classList.remove("show"); };
+    document.getElementById("btnAutoWalk").onclick = (e) => {
+      autoWalk = !autoWalk;
+      e.currentTarget.textContent = autoWalk ? "⏸️ 暂停导览" : "🚶 自动漫步导览";
+    };
+    document.getElementById("btnTheme").onclick = (e) => {
+      currentMode = currentMode === "day" ? "night" : "day";
+      document.body.classList.toggle("night", currentMode === "night");
+      e.currentTarget.textContent = currentMode === "day" ? "🌙 切换夜间馆" : "☀️ 切换日光馆";
+      buildGallery(cachedArtworks);
+    };
+
+    async function loadArtworks() {
+      const r = await fetch("/api/artworks?limit=24");
+      const d = await r.json();
+      cachedArtworks = d.artworks || [];
+      document.getElementById("artCount").textContent = cachedArtworks.length
+        ? `已展出 ${cachedArtworks.length} 件来自 outputs/ 的真实 AI 作品`
+        : "outputs/ 中暂无图片作品，去创作几张再来逛展吧！";
+      buildGallery(cachedArtworks);
+    }
+    document.getElementById("btnRefresh").onclick = loadArtworks;
+
+    let last = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+
+      // 旋转中轴雕塑
+      sculptures.forEach((s, idx) => {
+        s.rotation.y += dt * (0.45 + (idx % 3) * 0.15);
+        s.position.y = 2.15 + Math.sin(now * 0.002 + idx) * 0.08;
+      });
+      if (dustPoints) {
+        dustPoints.rotation.y = Math.sin(now * 0.0002) * 0.04;
+      }
+
+      const fwd = new THREE.Vector3();
+      camera.getWorldDirection(fwd);
+      fwd.y = 0; fwd.normalize();
+      const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+      const speed = 6.5 * dt;
+
+      const move = new THREE.Vector3();
+      if (keys["KeyW"] || keys["ArrowUp"]) move.addScaledVector(fwd, speed);
+      if (keys["KeyS"] || keys["ArrowDown"]) move.addScaledVector(fwd, -speed);
+      if (keys["KeyA"] || keys["ArrowLeft"]) move.addScaledVector(right, -speed);
+      if (keys["KeyD"] || keys["ArrowRight"]) move.addScaledVector(right, speed);
+      if (autoWalk) {
+        move.z -= 2.2 * dt;
+        if (camera.position.z < -hallLength + 12) {
+          camera.position.z = 7.2;
+          controls.target.z = -3.5;
+        }
+      }
+      if (move.lengthSq() > 0) {
+        camera.position.add(move);
+        controls.target.add(move);
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    window.addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+    loadArtworks();
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

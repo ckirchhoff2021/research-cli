@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Knowledge Studio · 私人知识库</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <!-- Optional rich rendering enhancers (gracefully degrades if offline) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/styles/github-dark.min.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/marked@14.1.3/marked.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/highlight.js@11.10.0/lib/common.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.min.js"></script>
+</head>
+<body data-theme="light">
+  <div class="app-shell">
+    <!-- Left Sidebar: Structure & Navigation -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo">📚</div>
+        <div>
+          <div class="brand-title">Knowledge Studio</div>
+          <div class="brand-sub">本地结构化私人知识库</div>
+        </div>
+      </div>
+
+      <div class="quick-actions">
+        <button id="btn-new-doc" class="btn btn-primary">+ 新建知识</button>
+        <button id="btn-structurize" class="btn btn-ghost" title="将零散文本整理为结构化条目">⚡ 整理</button>
+        <button id="btn-ask" class="btn btn-ghost" title="基于本地召回片段提问">💬 问答</button>
+        <button id="btn-import" class="btn btn-ghost" title="导入本地 .md / .txt 文件">📥 导入</button>
+        <input id="file-import-input" type="file" accept=".md,.markdown,.txt" hidden />
+      </div>
+
+      <div class="stats-bar" id="stats-bar">
+        <div class="stat-item"><span id="stat-docs">0</span><label>条目</label></div>
+        <div class="stat-item"><span id="stat-words">0</span><label>字数</label></div>
+        <div class="stat-item"><span id="stat-links">0</span><label>双链</label></div>
+      </div>
+
+      <div class="nav-scroll">
+        <div class="nav-section">
+          <div class="nav-header">
+            <span>全部视图</span>
+          </div>
+          <button class="nav-item active" id="nav-all">
+            <span>🗂 全部知识</span>
+            <span class="badge" id="count-all">0</span>
+          </button>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-header">
+            <span>分类目录</span>
+            <button id="btn-add-cat" class="icon-btn" title="新建分类">＋</button>
+          </div>
+          <div id="nav-categories"></div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-header"><span>知识类型</span></div>
+          <div id="nav-types"></div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-header"><span>演化状态</span></div>
+          <div id="nav-statuses"></div>
+        </div>
+
+        <div class="nav-section">
+          <div class="nav-header"><span>标签云</span></div>
+          <div class="tag-cloud" id="nav-tags"></div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btn-embed-status" class="embed-pill" title="配置本地 Embedding 向量服务">
+          <span class="embed-dot" id="embed-dot"></span>
+          <span id="embed-label">Embedding 检测中...</span>
+        </button>
+        <div class="sidebar-footer-row">
+          <button id="btn-reindex" class="btn btn-xs btn-ghost" title="重新扫描磁盘并重建 FTS5 + 向量索引">🔄 重建索引</button>
+          <button id="btn-theme" class="btn btn-xs btn-ghost" title="切换浅色/深色主题">🌙 主题</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Middle Pane: Recall & List -->
+    <section class="list-pane">
+      <div class="search-box">
+        <div class="search-input-wrap">
+          <span class="search-icon">🔍</span>
+          <input id="search-input" type="text" placeholder="混合召回（语义 + 关键词 / 章节）⌘K" autocomplete="off" />
+          <button id="btn-clear-search" class="icon-btn hidden" title="清空检索">✕</button>
+        </div>
+        <div class="recall-mode-bar">
+          <span class="recall-mode-label">召回模式</span>
+          <div class="recall-mode-tabs">
+            <button class="rmode-tab active" data-rmode="hybrid" title="FTS5 关键词 + FAISS 语义向量 RRF 融合">混合</button>
+            <button class="rmode-tab" data-rmode="semantic" title="纯 Embedding 语义相似度召回">语义</button>
+            <button class="rmode-tab" data-rmode="keyword" title="纯本地 SQLite FTS5 BM25">关键词</button>
+          </div>
+        </div>
+        <div class="list-toolbar">
+          <div id="active-filters" class="active-filters"></div>
+          <select id="sort-select" class="sort-select" title="排序方式">
+            <option value="updated_at">最近更新</option>
+            <option value="created_at">创建时间</option>
+            <option value="title">标题 A-Z</option>
+            <option value="word_count">字数最多</option>
+          </select>
+        </div>
+        <div class="recall-banner hidden" id="recall-banner">
+          <span id="recall-summary"></span>
+        </div>
+      </div>
+
+      <div class="doc-list" id="doc-list"></div>
+    </section>
+
+    <!-- Right Pane: Preview / Edit / Inspector -->
+    <main class="workspace-pane">
+      <div id="empty-state" class="empty-state">
+        <div class="empty-icon">✨</div>
+        <h2>选择一篇知识条目，或新建结构化笔记</h2>
+        <p>所有文档以纯文本 Markdown + YAML Frontmatter 存储在 <code>outputs/27_私人知识库/docs/</code></p>
+        <button id="btn-empty-new" class="btn btn-primary">+ 创建第一篇知识</button>
+      </div>
+
+      <div id="doc-workspace" class="doc-workspace hidden">
+        <!-- Workspace Top Bar -->
+        <header class="ws-topbar">
+          <div class="ws-mode-tabs">
+            <button class="mode-tab active" data-mode="preview">👁 预览</button>
+            <button class="mode-tab" data-mode="split">◫ 分屏</button>
+            <button class="mode-tab" data-mode="edit">✏️ 编辑</button>
+          </div>
+          <div class="ws-status-indicator" id="save-status">已同步</div>
+          <div class="ws-actions">
+            <button id="btn-save" class="btn btn-primary btn-sm hidden">💾 保存 (⌘S)</button>
+            <button id="btn-inspector-toggle" class="btn btn-ghost btn-sm">📑 大纲/关联</button>
+            <button id="btn-delete" class="btn btn-danger-ghost btn-sm" title="删除条目（自动保留历史快照）">🗑</button>
+          </div>
+        </header>
+
+        <div class="ws-body">
+          <!-- Main Content Area -->
+          <div class="ws-main">
+            <!-- Structured Metadata Preview Card -->
+            <div id="meta-preview-card" class="meta-preview-card">
+              <div class="meta-top-row">
+                <span class="pill pill-type" id="pv-type"></span>
+                <span class="pill pill-status" id="pv-status"></span>
+                <span class="pill pill-cat" id="pv-category"></span>
+                <span class="meta-path" id="pv-path"></span>
+              </div>
+              <h1 class="doc-title-display" id="pv-title"></h1>
+              <p class="doc-summary-display" id="pv-summary"></p>
+              <div class="meta-bottom-row">
+                <div class="meta-tags" id="pv-tags"></div>
+                <div class="meta-timestamps" id="pv-times"></div>
+              </div>
+              <div class="meta-source hidden" id="pv-source"></div>
+              <div class="meta-custom hidden" id="pv-custom"></div>
+            </div>
+
+            <!-- Structured Metadata Editor Form -->
+            <div id="meta-edit-form" class="meta-edit-form hidden">
+              <div class="form-row">
+                <input id="ed-title" class="input-title" type="text" placeholder="输入知识标题..." />
+              </div>
+              <div class="form-grid">
+                <label>
+                  <span>分类目录</span>
+                  <select id="ed-category"></select>
+                </label>
+                <label>
+                  <span>知识类型</span>
+                  <select id="ed-type"></select>
+                </label>
+                <label>
+                  <span>演化状态</span>
+                  <select id="ed-status"></select>
+                </label>
+                <label>
+                  <span>标签（逗号分隔）</span>
+                  <input id="ed-tags" type="text" placeholder="如：SQLite, 架构, 复盘" />
+                </label>
+              </div>
+              <div class="form-grid-2">
+                <label>
+                  <span>一句话摘要</span>
+                  <input id="ed-summary" type="text" placeholder="提炼核心结论，方便列表预览与召回..." />
+                </label>
+                <label>
+                  <span>来源 / 出处</span>
+                  <input id="ed-source" type="text" placeholder="URL、书名或会议记录..." />
+                </label>
+              </div>
+              <div class="custom-fields-box">
+                <div class="custom-fields-header">
+                  <span>自定义结构化字段</span>
+                  <button type="button" id="btn-add-custom-field" class="btn btn-xs btn-ghost">+ 添加字段</button>
+                </div>
+                <div id="ed-custom-fields"></div>
+              </div>
+            </div>
+
+            <!-- Editor + Preview Split Area -->
+            <div id="content-stage" class="content-stage mode-preview">
+              <div class="editor-pane" id="editor-pane">
+                <div class="editor-toolbar">
+                  <button type="button" data-md="## ">H2</button>
+                  <button type="button" data-md="### ">H3</button>
+                  <button type="button" data-md="**粗体**">B</button>
+                  <button type="button" data-md="- [ ] ">任务</button>
+                  <button type="button" data-md="```python\n\n```">代码</button>
+                  <button type="button" data-md="| 列1 | 列2 |\n| --- | --- |\n|  |  |">表格</button>
+                  <button type="button" id="btn-insert-wikilink">[[双链]]</button>
+                </div>
+                <textarea id="ed-content" spellcheck="false" placeholder="使用 Markdown 编写结构化知识，支持 [[双向链接]]、表格、公式、Mermaid 图表..."></textarea>
+              </div>
+              <article class="preview-pane markdown-body" id="preview-pane"></article>
+            </div>
+          </div>
+
+          <!-- Right Inspector Drawer: TOC / Links / Related / Versions -->
+          <aside class="inspector-pane" id="inspector-pane">
+            <div class="inspector-tabs">
+              <button class="insp-tab active" data-tab="outline">大纲</button>
+              <button class="insp-tab" data-tab="links">关联</button>
+              <button class="insp-tab" data-tab="history">历史</button>
+            </div>
+
+            <div class="inspector-body">
+              <div id="insp-outline" class="insp-panel"></div>
+              <div id="insp-links" class="insp-panel hidden">
+                <div class="insp-group">
+                  <h4>⬅ 反向链接（引用了本文）</h4>
+                  <div id="list-backlinks"></div>
+                </div>
+                <div class="insp-group">
+                  <h4>➡ 出链（本文引用）</h4>
+                  <div id="list-outlinks"></div>
+                </div>
+                <div class="insp-group">
+                  <h4>✨ 相关知识推荐</h4>
+                  <div id="list-related"></div>
+                </div>
+              </div>
+              <div id="insp-history" class="insp-panel hidden">
+                <div id="list-versions"></div>
+              </div>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Create New Document -->
+  <div id="modal-new" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>新建结构化知识条目</h3>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field-block">
+          <span>标题</span>
+          <input id="new-title" type="text" placeholder="输入清晰、原子化的标题..." />
+        </label>
+        <div class="form-grid-2">
+          <label class="field-block">
+            <span>分类目录</span>
+            <select id="new-category"></select>
+          </label>
+          <label class="field-block">
+            <span>知识类型（自动套用模板）</span>
+            <select id="new-type"></select>
+          </label>
+        </div>
+        <label class="field-block">
+          <span>标签（逗号分隔）</span>
+          <input id="new-tags" type="text" placeholder="如：复盘, Python, 架构" />
+        </label>
+        <label class="field-block">
+          <span>一句话摘要</span>
+          <input id="new-summary" type="text" placeholder="可选，便于后续召回与浏览" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost modal-close">取消</button>
+        <button id="btn-confirm-new" class="btn btn-primary">创建并编辑</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Auto Structurize -->
+  <div id="modal-structurize" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>⚡ 零散文本一键结构化</h3>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">粘贴聊天记录、摘录或草稿，自动提炼标题、分类、标签、摘要并整理为结构化 Markdown 入库。</p>
+        <textarea id="struct-raw" rows="9" placeholder="在此粘贴任意非结构化文本..."></textarea>
+        <div class="form-grid-2" style="margin-top: 10px;">
+          <label class="field-block">
+            <span>偏好分类</span>
+            <select id="struct-category"></select>
+          </label>
+          <label class="field-block">
+            <span>偏好类型</span>
+            <select id="struct-type"></select>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost modal-close">取消</button>
+        <button id="btn-confirm-struct" class="btn btn-primary">结构化并创建条目</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Cited Q&A over Recall -->
+  <div id="modal-ask" class="modal hidden">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>💬 知识库召回问答</h3>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ask-input-row">
+          <input id="ask-input" type="text" placeholder="输入问题，基于本地 FTS5 召回片段作答并附出处..." />
+          <button id="btn-confirm-ask" class="btn btn-primary">提问</button>
+        </div>
+        <div id="ask-result" class="ask-result hidden">
+          <div id="ask-answer" class="markdown-body"></div>
+          <div class="ask-citations-wrap">
+            <h4>召回出处</h4>
+            <div id="ask-citations"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Local Embedding Config -->
+  <div id="modal-embed" class="modal hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>🧠 本地 Embedding 向量配置</h3>
+        <button class="icon-btn modal-close">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">默认对接本仓库本地 MLX 向量服务（<code>.venv/bin/python -m servers.embedding_server --port 8104 --preload</code>），支持任意 OpenAI <code>/v1/embeddings</code> 兼容接口。</p>
+        <div id="embed-status-box" class="embed-status-box"></div>
+        <label class="field-block">
+          <span>Embedding API Base URL</span>
+          <input id="cfg-embed-url" type="text" placeholder="http://127.0.0.1:8104/v1" />
+        </label>
+        <label class="field-block">
+          <span>Model 名称</span>
+          <input id="cfg-embed-model" type="text" placeholder="Qwen3-Embedding-0.6B-bf16" />
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost modal-close">关闭</button>
+        <button id="btn-save-embed-cfg" class="btn btn-ghost">保存并检测</button>
+        <button id="btn-rebuild-vectors" class="btn btn-primary">保存并重建向量索引</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
