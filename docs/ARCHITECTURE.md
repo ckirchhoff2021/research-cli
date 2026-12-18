@@ -95,4 +95,4 @@ flowchart TB
 - **门户与综合**：`media_lab`（统一创作网关）、`local_ai_hub`（本地模型控制台）
 - **内容与多媒体创作**：`drama_studio`、`image_studio`、`podcast_studio`、`picturebook_studio`、`speech_studio`、`voice_companion`
 - **知识与科研学习**：`knowledge_studio`（FAISS 混合检索知识库）、`math_studio`、`english_studio`、`timeseries_studio`
-- **3D 与交互可视化**：`threejs_studio`、`gallery3d_studio`、`golf_studio`、`music_viz_studio`
+- **3D 与交互可视化**：`threejs_studio`、`gallery3d_studio`、`billiards_studio`、`music_viz_studio`

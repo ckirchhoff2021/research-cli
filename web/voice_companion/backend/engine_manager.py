@@ -228,6 +228,17 @@ llm_engine = ManagedLocalService(
     default_args=_default_qwen_args(),
 )
 
+embedding_engine = ManagedLocalService(
+    key="embedding",
+    title="Qwen3-Embedding 向量引擎",
+    subtitle="MLX 离线向量化 · 语义检索与 FAISS 索引",
+    venv_name=".venv",
+    module="servers.embedding_server",
+    port=int(os.getenv("EMBEDDING_PORT", "8104")),
+    health_path="/health",
+    default_args=["--preload"],
+)
+
 ALL_ENGINES: dict[str, ManagedLocalService] = {
     "stt": stt_engine,
     "llm": llm_engine,
@@ -260,6 +271,7 @@ def build_qwen_args(model_alias: str = "4b", backend: str = "auto", thinking: bo
 def stop_all_engines() -> None:
     for svc in ALL_ENGINES.values():
         svc.stop()
+    embedding_engine.stop()
 
 
 atexit.register(stop_all_engines)

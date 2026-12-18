@@ -1,17 +1,17 @@
 :root {
-  --bg-deep: #070911;
-  --bg-panel: rgba(17, 21, 36, 0.68);
-  --bg-panel-hover: rgba(26, 32, 54, 0.84);
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --text-main: #f3f6ff;
-  --text-muted: #98a2c0;
-  --text-dim: #667091;
-  --accent: #8b7cf6;
-  --accent-glow: rgba(139, 124, 246, 0.35);
-  --green: #34d399;
-  --amber: #fbbf24;
-  --rose: #fb7185;
+  --bg-deep: #0c0e14;
+  --bg-panel: rgba(23, 27, 39, 0.86);
+  --bg-panel-hover: rgba(29, 34, 49, 0.94);
+  --border-subtle: #283044;
+  --border-strong: rgba(110, 168, 254, 0.35);
+  --text-main: #eef2fa;
+  --text-muted: #8f99b2;
+  --text-dim: #64748b;
+  --accent: #6ea8fe;
+  --accent-glow: rgba(110, 168, 254, 0.32);
+  --green: #3dd68c;
+  --amber: #f5b942;
+  --rose: #f06565;
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
@@ -54,7 +54,7 @@ html, body {
   height: 520px;
   top: -140px;
   left: 18%;
-  background: radial-gradient(circle, var(--accent), transparent 70%);
+  background: radial-gradient(circle, rgba(110, 168, 254, 0.16), transparent 70%);
 }
 
 .aurora-2 {
@@ -62,8 +62,8 @@ html, body {
   height: 460px;
   bottom: -160px;
   right: 8%;
-  background: radial-gradient(circle, #22d3ee, transparent 70%);
-  opacity: 0.2;
+  background: radial-gradient(circle, rgba(179, 136, 255, 0.14), transparent 70%);
+  opacity: 0.7;
 }
 
 .aurora-3 {
@@ -71,8 +71,8 @@ html, body {
   height: 380px;
   top: 40%;
   left: -100px;
-  background: radial-gradient(circle, #ec4899, transparent 70%);
-  opacity: 0.14;
+  background: radial-gradient(circle, rgba(110, 168, 254, 0.10), transparent 70%);
+  opacity: 0.6;
 }
 
 /* ── 整体布局 ── */
@@ -90,7 +90,7 @@ html, body {
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: rgba(9, 12, 22, 0.72);
+  background: rgba(18, 21, 31, 0.92);
   backdrop-filter: blur(24px);
   -webkit-backdrop-filter: blur(24px);
   border-right: 1px solid var(--border-subtle);
@@ -122,7 +122,7 @@ html, body {
   display: grid;
   place-items: center;
   font-size: 20px;
-  background: linear-gradient(135deg, var(--accent), #38bdf8);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   box-shadow: 0 8px 24px var(--accent-glow);
 }
 
@@ -182,7 +182,7 @@ html, body {
 }
 
 .btn-primary-chip {
-  background: linear-gradient(135deg, var(--accent), #38bdf8);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   border: none;
   color: #fff;
   font-weight: 600;
@@ -710,7 +710,7 @@ html, body {
 }
 
 .msg-row.user .msg-avatar {
-  background: linear-gradient(135deg, #38bdf8, #6366f1);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   border: none;
 }
 
@@ -738,7 +738,7 @@ html, body {
 }
 
 .msg-row.user .msg-bubble {
-  background: linear-gradient(135deg, var(--accent), #4f46e5);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   border-color: transparent;
   color: #fff;
   border-bottom-right-radius: 6px;
@@ -807,7 +807,7 @@ html, body {
 /* ── 底部输入与麦克风控制坞 ── */
 .input-dock {
   padding: 10px 24px 18px;
-  background: linear-gradient(to top, rgba(7, 9, 17, 0.94) 65%, transparent);
+  background: linear-gradient(to top, rgba(12, 14, 20, 0.96) 65%, transparent);
   max-width: 920px;
   width: 100%;
   margin: 0 auto;
@@ -859,7 +859,7 @@ html, body {
   padding: 11px 18px;
   border-radius: 16px;
   border: none;
-  background: linear-gradient(135deg, var(--accent), #38bdf8);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   color: #fff;
   font-size: 13.5px;
   font-weight: 600;
@@ -1030,7 +1030,7 @@ html, body {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, var(--accent), #38bdf8);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   color: #fff;
   border: none;
   padding: 8px 18px;

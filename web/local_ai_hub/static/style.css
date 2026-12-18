@@ -1,17 +1,17 @@
 :root {
-  --bg: #080b14;
-  --surface: rgba(16, 21, 36, 0.78);
-  --surface-2: rgba(24, 31, 52, 0.72);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-hi: rgba(255, 255, 255, 0.16);
-  --text: #f1f5ff;
-  --muted: #94a3c4;
+  --bg: #0c0e14;
+  --surface: rgba(23, 27, 39, 0.88);
+  --surface-2: rgba(29, 34, 49, 0.85);
+  --border: #283044;
+  --border-hi: rgba(110, 168, 254, 0.35);
+  --text: #eef2fa;
+  --muted: #8f99b2;
   --dim: #64748b;
-  --primary: #6366f1;
-  --cyan: #22d3ee;
-  --green: #34d399;
-  --amber: #fbbf24;
-  --rose: #fb7185;
+  --primary: #6ea8fe;
+  --cyan: #b388ff;
+  --green: #3dd68c;
+  --amber: #f5b942;
+  --rose: #f06565;
   --radius: 16px;
 }
 
@@ -47,12 +47,12 @@ html, body {
 
 .bg-glow-1 {
   width: 480px; height: 480px; top: -150px; left: 16%;
-  background: rgba(99, 102, 241, 0.22);
+  background: rgba(110, 168, 254, 0.14);
 }
 
 .bg-glow-2 {
   width: 420px; height: 420px; bottom: -140px; right: 10%;
-  background: rgba(34, 211, 238, 0.16);
+  background: rgba(179, 136, 255, 0.12);
 }
 
 .layout {
@@ -68,7 +68,7 @@ html, body {
   display: flex;
   flex-direction: column;
   padding: 18px 14px;
-  background: rgba(9, 13, 24, 0.82);
+  background: rgba(18, 21, 31, 0.92);
   backdrop-filter: blur(22px);
   border-right: 1px solid var(--border);
   gap: 18px;
@@ -84,7 +84,7 @@ html, body {
 .brand-badge {
   width: 40px; height: 40px; border-radius: 13px;
   display: grid; place-items: center; font-size: 20px;
-  background: linear-gradient(135deg, #6366f1, #22d3ee);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   box-shadow: 0 8px 22px rgba(99, 102, 241, 0.35);
 }
 
@@ -120,8 +120,8 @@ html, body {
 }
 
 .nav-item.active {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.22), rgba(34, 211, 238, 0.1));
-  border-color: rgba(99, 102, 241, 0.45);
+  background: rgba(110, 168, 254, 0.16);
+  border-color: rgba(110, 168, 254, 0.38);
   color: #fff;
   font-weight: 600;
 }
@@ -163,7 +163,7 @@ html, body {
 .progress-fill {
   height: 100%;
   border-radius: 99px;
-  background: linear-gradient(90deg, #6366f1, #22d3ee);
+  background: linear-gradient(90deg, #6ea8fe, #b388ff);
   transition: width 0.45s ease;
 }
 
@@ -244,7 +244,7 @@ html, body {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #6366f1, #22d3ee);
+  background: linear-gradient(135deg, #6ea8fe, #b388ff);
   color: #fff;
   box-shadow: 0 6px 20px rgba(99, 102, 241, 0.28);
 }
@@ -344,7 +344,7 @@ html, body {
 
 .engine-cards {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 14px;
 }
 
@@ -754,7 +754,7 @@ html, body {
   font-size: 10.5px;
   padding: 1px 7px;
   border-radius: 6px;
-  background: rgba(99, 102, 241, 0.22);
+  background: rgba(110, 168, 254, 0.14);
   color: #c7d2fe;
   margin-right: 6px;
 }

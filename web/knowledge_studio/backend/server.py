@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .embed_service import EmbeddingServiceManager
 from .models import (
     AskRequest,
     DocCreateRequest,
@@ -19,7 +20,7 @@ from .models import (
     RecallRequest,
     StructurizeRequest,
 )
-from .rag import ask_with_recall, llm_available, structurize_raw_text
+from .rag import ask_with_recall, get_llm_status, llm_available, structurize_raw_text
 from .search import KnowledgeIndex
 from .storage import DEFAULT_KB_ROOT, KnowledgeStorage
 
@@ -45,6 +46,7 @@ def create_app(
 ) -> FastAPI:
     storage = KnowledgeStorage(kb_root=kb_root or DEFAULT_KB_ROOT, seed_if_empty=seed_if_empty)
     index = KnowledgeIndex(storage, embed_fn=embed_fn, auto_embed_on_init=auto_embed_on_init)
+    embed_mgr = EmbeddingServiceManager(log_dir=storage.root)
 
     app = FastAPI(title="Knowledge Studio — 私人知识库", version="1.0.0")
     app.add_middleware(
@@ -68,11 +70,32 @@ def create_app(
             "retrieval_engine": "hybrid-fts5-faiss-rrf" if emb_status.get("index_ready") else "sqlite-fts5-bm25-cjk",
             "embedding": emb_status,
             "llm_available": llm_available(),
+            "llm": get_llm_status(),
         }
 
     @app.get("/api/embedding/status")
     def embedding_status() -> dict[str, Any]:
-        return index.vector_store.get_status()
+        st = index.vector_store.get_status()
+        st.update(embed_mgr.get_meta())
+        return st
+
+    @app.post("/api/embedding/start")
+    def start_embedding_service() -> dict[str, Any]:
+        cur = index.vector_store.get_status()
+        if cur.get("available"):
+            cur.update(embed_mgr.get_meta())
+            return {"ok": True, "already_available": True, "embedding": cur}
+        res = embed_mgr.start()
+        cur = index.vector_store.get_status()
+        cur.update(embed_mgr.get_meta())
+        return {**res, "embedding": cur}
+
+    @app.post("/api/embedding/stop")
+    def stop_embedding_service() -> dict[str, Any]:
+        res = embed_mgr.stop()
+        cur = index.vector_store.get_status()
+        cur.update(embed_mgr.get_meta())
+        return {**res, "embedding": cur}
 
     @app.post("/api/embedding/config")
     def update_embedding_config(req: EmbeddingConfigRequest) -> dict[str, Any]:
@@ -239,7 +262,12 @@ def create_app(
                 top_k=req.top_k,
             )
         )
-        return ask_with_recall(req.question, hits)
+        return ask_with_recall(
+            req.question,
+            hits,
+            llm_mode=req.llm_mode,
+            history=req.history,
+        )
 
     @app.post("/api/structurize")
     def structurize_text(req: StructurizeRequest) -> dict[str, Any]:

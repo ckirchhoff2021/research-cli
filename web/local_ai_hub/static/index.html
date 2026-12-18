@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>LocalMind · Apple Silicon 全栈本地 AI 工作台</title>
-  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <div class="bg-grid"></div>
@@ -54,8 +54,9 @@
           </div>
         </div>
         <div class="hw-dots" id="railEngineDots">
-          <span class="engine-pill" data-k="stt"><i class="dot stopped"></i>STT</span>
           <span class="engine-pill" data-k="llm"><i class="dot stopped"></i>LLM</span>
+          <span class="engine-pill" data-k="embedding"><i class="dot stopped"></i>EMB</span>
+          <span class="engine-pill" data-k="stt"><i class="dot stopped"></i>STT</span>
           <span class="engine-pill" data-k="tts"><i class="dot stopped"></i>TTS</span>
         </div>
       </div>
@@ -350,6 +351,6 @@
   <div class="toast-stack" id="toastStack"></div>
   <audio id="kbAudioPlayer"></audio>
 
-  <script src="/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

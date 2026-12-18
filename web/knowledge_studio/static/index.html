@@ -28,8 +28,8 @@
 
       <div class="quick-actions">
         <button id="btn-new-doc" class="btn btn-primary">+ 新建知识</button>
+        <button id="btn-ask" class="btn btn-primary" title="进入 AI 知识库多轮问答">💬 AI 问答</button>
         <button id="btn-structurize" class="btn btn-ghost" title="将零散文本整理为结构化条目">⚡ 整理</button>
-        <button id="btn-ask" class="btn btn-ghost" title="基于本地召回片段提问">💬 问答</button>
         <button id="btn-import" class="btn btn-ghost" title="导入本地 .md / .txt 文件">📥 导入</button>
         <input id="file-import-input" type="file" accept=".md,.markdown,.txt" hidden />
       </div>
@@ -76,10 +76,13 @@
       </div>
 
       <div class="sidebar-footer">
-        <button id="btn-embed-status" class="embed-pill" title="配置本地 Embedding 向量服务">
-          <span class="embed-dot" id="embed-dot"></span>
-          <span id="embed-label">Embedding 检测中...</span>
-        </button>
+        <div class="embed-row">
+          <button id="btn-embed-status" class="embed-pill" title="配置本地 Embedding 向量服务">
+            <span class="embed-dot" id="embed-dot"></span>
+            <span id="embed-label">Embedding 检测中...</span>
+          </button>
+          <button id="btn-embed-launch" class="btn btn-xs btn-primary" title="一键拉起本地 Qwen3-Embedding 向量服务 (:8104)">⚡ 拉起</button>
+        </div>
         <div class="sidebar-footer-row">
           <button id="btn-reindex" class="btn btn-xs btn-ghost" title="重新扫描磁盘并重建 FTS5 + 向量索引">🔄 重建索引</button>
           <button id="btn-theme" class="btn btn-xs btn-ghost" title="切换浅色/深色主题">🌙 主题</button>
@@ -120,8 +123,24 @@
       <div class="doc-list" id="doc-list"></div>
     </section>
 
-    <!-- Right Pane: Preview / Edit / Inspector -->
+    <!-- Right Pane: Unified Main Stage (Docs View + Full AI Q&A View) -->
     <main class="workspace-pane">
+      <div class="stage-topbar">
+        <div class="stage-tabs">
+          <button class="stage-tab active" id="tab-stage-docs" data-stage="docs">📄 文档阅读</button>
+          <button class="stage-tab" id="tab-stage-qa" data-stage="qa">💬 AI 知识库问答</button>
+        </div>
+        <div class="stage-controls">
+          <select id="qa-llm-select" class="stage-select" title="选择问答使用的大语言模型">
+            <option value="auto">🤖 自动选择大模型</option>
+            <option value="cloud">☁️ 云端大模型 (.env)</option>
+            <option value="local">⚡ 本地 Qwen3.5 (:8103)</option>
+          </select>
+          <button id="btn-qa-embed-launch" class="btn btn-xs btn-ghost" title="一键拉起/查看本地 Embedding 向量服务">⚡ 拉起向量</button>
+        </div>
+      </div>
+
+      <div id="stage-docs" class="stage-view">
       <div id="empty-state" class="empty-state">
         <div class="empty-icon">✨</div>
         <h2>选择一篇知识条目，或新建结构化笔记</h2>
@@ -257,6 +276,39 @@
           </aside>
         </div>
       </div>
+      </div>
+
+      <!-- Full-Width AI RAG Q&A Stage -->
+      <section id="stage-qa" class="stage-view qa-stage hidden">
+        <div class="qa-messages" id="qa-messages">
+          <div class="qa-welcome">
+            <div class="qa-welcome-icon">✨</div>
+            <h3>私人知识库 AI 问答</h3>
+            <p>支持 <strong>云端大模型 (.env)</strong> 与 <strong>本地 Qwen3.5</strong> 多轮对话，结合 FTS5 + FAISS 混合检索给出带出处引用的精准回答。</p>
+            <div class="qa-quick-prompts">
+              <button class="qa-chip" data-q="总结当前知识库的核心主题与结构">📌 总结知识库核心主题</button>
+              <button class="qa-chip" data-q="最近更新的笔记中有哪些关键技术要点？">🔍 梳理最近关键要点</button>
+              <button class="qa-chip" data-q="帮我找出知识库里最重要的实践经验">💡 提炼重要实践经验</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="qa-composer-wrap">
+          <div class="qa-composer">
+            <textarea id="qa-input" rows="2" placeholder="向你的私人知识库提问（支持多轮追问，Enter 发送，Shift+Enter 换行）..."></textarea>
+            <div class="qa-composer-bar">
+              <div class="qa-composer-meta">
+                <span class="qa-mode-badge" id="qa-mode-badge">FTS5 召回</span>
+                <span class="qa-hint" id="qa-scope-hint">范围：全部知识</span>
+              </div>
+              <div class="qa-composer-actions">
+                <button id="btn-qa-clear" class="btn btn-xs btn-ghost" title="清空对话上下文">🗑 清空对话</button>
+                <button id="btn-qa-send" class="btn btn-sm btn-primary">发送提问 ↵</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -370,6 +422,8 @@
       </div>
       <div class="modal-footer">
         <button class="btn btn-ghost modal-close">关闭</button>
+        <button id="btn-modal-embed-stop" class="btn btn-ghost">⏹ 停止服务</button>
+        <button id="btn-modal-embed-start" class="btn btn-primary">⚡ 一键拉起服务</button>
         <button id="btn-save-embed-cfg" class="btn btn-ghost">保存并检测</button>
         <button id="btn-rebuild-vectors" class="btn btn-primary">保存并重建向量索引</button>
       </div>

@@ -45,7 +45,7 @@ from web.podcast_studio.backend.server import app as podcast_app
 from web.speech_studio.backend.server import app as speech_app
 from web.speech_studio.backend.service_manager import stop_all_speech_services
 from web.gallery3d_studio.server import app as gallery3d_app
-from web.golf_studio.server import app as golf_app
+from web.billiards_studio.server import app as billiards_app
 from web.music_viz_studio.server import app as musicviz_app
 from web.threejs_studio.backend.server import app as threejs_app
 from web.timeseries_studio.backend.server import app as timeseries_app
@@ -59,7 +59,7 @@ MOUNTED_STUDIOS = {
     "podcast": podcast_app,
     "threejs": threejs_app,
     "musicviz": musicviz_app,
-    "golf": golf_app,
+    "billiards": billiards_app,
     "gallery3d": gallery3d_app,
     "speech": speech_app,
     "timeseries": timeseries_app,

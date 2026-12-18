@@ -9,15 +9,15 @@
   /* ── 补充样式（主样式见 styles.css）── */
   .hidden{display:none !important}
   .sp{flex:1}
-  .wordchip.on{background:#efecff !important;border-color:var(--indigo) !important;color:var(--indigo) !important}
+  .wordchip.on{background:rgba(110,168,254,.18) !important;border-color:var(--indigo) !important;color:#ffffff !important}
   .wordchip .ck{font-size:12px;margin-left:2px}
   .game-back{margin-bottom:14px}
   .ai-card{margin-bottom:18px}
   .ai-sub{font-size:16px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:8px}
-  .ai-input select{padding:11px 14px;border-radius:14px;border:2px solid var(--line);font-family:inherit;font-size:15px;background:#fff;color:var(--ink)}
+  .ai-input select{padding:11px 14px;border-radius:14px;border:1.5px solid var(--line);font-family:inherit;font-size:15px;background:var(--card-2);color:#ffffff}
   .quiz-ph .speak-btn{width:36px;height:36px;font-size:16px;margin:0 0 0 8px;vertical-align:middle;padding:0}
-  .slot-box.ok{border-color:var(--green) !important;background:#e7f8f1 !important;color:#1d8f68 !important}
-  .slot-box.bad{border-color:var(--red) !important;background:#fdeceb !important}
+  .slot-box.ok{border-color:var(--green) !important;background:rgba(61,214,140,.18) !important;color:#3dd68c !important}
+  .slot-box.bad{border-color:var(--red) !important;background:rgba(240,101,101,.18) !important;color:#f06565 !important}
   @keyframes confettiFall{to{transform:translateY(108vh) rotate(720deg)}}
   .confetti{top:-20px;animation-name:confettiFall;animation-timing-function:linear;animation-fill-mode:forwards}
   #meteorZone .stars span{position:absolute;width:3px;height:3px;background:#fff;border-radius:50%;opacity:.7}
@@ -27,13 +27,13 @@
   .meteor-over h2{font-size:34px}
   .mq-opts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
   .mq-stat{font-weight:800;color:var(--purple);margin:8px 0 2px}
-  .ai-q{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:#faf9ff}
-  .ai-q .qt{font-weight:700;margin-bottom:9px;font-size:15.5px}
-  .ai-opt{display:block;width:100%;text-align:left;background:#fff;border:2px solid var(--line);
-    border-radius:11px;padding:10px 14px;margin-bottom:8px;font-weight:600;font-size:15px;color:var(--ink)}
-  .ai-opt:hover{border-color:var(--indigo)}
-  .ai-opt.ok{border-color:var(--green);background:#e7f8f1;color:#1d8f68}
-  .ai-opt.no{border-color:var(--red);background:#fdeceb;color:#d3463e}
+  .ai-q{border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:12px;background:var(--card)}
+  .ai-q .qt{font-weight:700;margin-bottom:9px;font-size:15.5px;color:#ffffff}
+  .ai-opt{display:block;width:100%;text-align:left;background:var(--card-2);border:1.5px solid var(--line);
+    border-radius:11px;padding:10px 14px;margin-bottom:8px;font-weight:600;font-size:15px;color:#ffffff}
+  .ai-opt:hover{border-color:var(--indigo);background:rgba(110,168,254,.14)}
+  .ai-opt.ok{border-color:var(--green);background:rgba(61,214,140,.18);color:#3dd68c}
+  .ai-opt.no{border-color:var(--red);background:rgba(240,101,101,.18);color:#f06565}
   .ai-why{font-size:13px;color:var(--muted);margin-top:6px}
   .story-title{font-family:var(--hand);font-size:24px;font-weight:800;margin-bottom:8px;display:flex;align-items:center;gap:10px}
   @media (max-width:760px){.mq-opts{grid-template-columns:1fr}}

@@ -1,4 +1,4 @@
-"""最终合成：酷炫片头片尾 + 交叉淡入淡出 + 原始背景声；可选混入用户上传的 BGM。"""
+"""最终合成：交叉淡入淡出 + 原始背景声；可选混入用户上传的 BGM（默认不生成片头片尾字幕卡片）。"""
 from __future__ import annotations
 import math
 import os
@@ -249,7 +249,8 @@ def compose_final(project, base, venv_py, ff, project_root):
     for i, sp in enumerate(shot_files):
         o = os.path.join(WK, f"n{i:02d}.mp4")
         d = vdur(sp)
-        fo = 4 if i == len(shot_files) - 1 else 0
+        fi = 0.5 if i == 0 else 0
+        fo = 1.5 if i == len(shot_files) - 1 else 0
         # cover 缩放：先等比放大铺满，再中心裁切到目标尺寸；视频本身即目标比例时等于无操作
         vf = [
             f"scale={W}:{H}:force_original_aspect_ratio=increase",
@@ -257,6 +258,9 @@ def compose_final(project, base, venv_py, ff, project_root):
             "setsar=1", "format=yuv420p", f"fps={FPS}",
         ]
         af = []
+        if fi:
+            vf.append(f"fade=in:0:{int(fi*FPS)}")
+            af.append(f"afade=t=in:st=0:d={fi}")
         if fo:
             vf.append(f"fade=out:{int((d-fo)*FPS)}:{int(fo*FPS)}")
             af.append(f"afade=t=out:st={d-fo}:d={fo}")
@@ -275,46 +279,38 @@ def compose_final(project, base, venv_py, ff, project_root):
         print("OK" if run(cmd) else "FAIL")
         nps.append(o)
 
-    print("\n[2] 片头片尾...")
-    tp = os.path.join(WK, "t.mp4")
-    ep = os.path.join(WK, "e.mp4")
-    sweep = os.path.join(WK, "sweep.png")
-    _sweep_png(sweep)
-    title_art = draw_title_art(project, W, H)
-    end_art = draw_end_art(project, W, H)
-    if not make_card(ff, tp, title_art, 3.2, W, H, FPS, zoom_end=1.08, sweep=sweep):
-        raise RuntimeError("片头卡片生成失败，请检查 ffmpeg 滤镜参数")
-    if not make_card(ff, ep, end_art, 4.5, W, H, FPS, zoom_end=1.05):
-        raise RuntimeError("片尾卡片生成失败，请检查 ffmpeg 滤镜参数")
-
-    clips = [tp] + nps + [ep]
+    clips = nps
     durs = [vdur(p) for p in clips]
-    xfd = [0.8] + [0.6] * len(nps) + [0.8]
+    xfd = [0.6] * max(0, len(clips) - 1)
 
-    print("\n[3] 拼接视频（acrossfade 保留原始背景声）...")
-    offs = []
-    cum = durs[0]
-    for i in range(1, len(clips)):
-        offs.append(cum - xfd[i - 1])
-        cum += durs[i] - xfd[i - 1]
-    td = cum
-    inputs = []
-    for p in clips:
-        inputs += ["-i", p]
-    fl = []
-    pv, pa = "0:v", "0:a"
-    for i in range(1, len(clips)):
-        ov = f"v{i}" if i < len(clips) - 1 else "vo"
-        oa = f"a{i}" if i < len(clips) - 1 else "ao"
-        fl.append(f"[{pv}][{i}:v]xfade=transition=fade:duration={xfd[i-1]}"
-                   f":offset={offs[i-1]:.3f}[{ov}]")
-        fl.append(f"[{pa}][{i}:a]acrossfade=d={xfd[i-1]}:c1=tri:c2=tri[{oa}]")
-        pv, pa = ov, oa
+    print("\n[2] 拼接视频（acrossfade 保留原始背景声，无片头片尾字幕卡片）...")
     cp = os.path.join(WK, "cat.mp4")
-    run([ff, "-y"] + inputs + ["-filter_complex", ";".join(fl),
-        "-map", "[vo]", "-map", "[ao]", "-c:v", "libx264", "-preset", "medium",
-        "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
-        "-r", str(FPS), cp])
+    if len(clips) == 1:
+        td = durs[0]
+        run([ff, "-y", "-i", clips[0], "-c", "copy", cp])
+    else:
+        offs = []
+        cum = durs[0]
+        for i in range(1, len(clips)):
+            offs.append(cum - xfd[i - 1])
+            cum += durs[i] - xfd[i - 1]
+        td = cum
+        inputs = []
+        for p in clips:
+            inputs += ["-i", p]
+        fl = []
+        pv, pa = "0:v", "0:a"
+        for i in range(1, len(clips)):
+            ov = f"v{i}" if i < len(clips) - 1 else "vo"
+            oa = f"a{i}" if i < len(clips) - 1 else "ao"
+            fl.append(f"[{pv}][{i}:v]xfade=transition=fade:duration={xfd[i-1]}"
+                       f":offset={offs[i-1]:.3f}[{ov}]")
+            fl.append(f"[{pa}][{i}:a]acrossfade=d={xfd[i-1]}:c1=tri:c2=tri[{oa}]")
+            pv, pa = ov, oa
+        run([ff, "-y"] + inputs + ["-filter_complex", ";".join(fl),
+            "-map", "[vo]", "-map", "[ao]", "-c:v", "libx264", "-preset", "medium",
+            "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p",
+            "-r", str(FPS), cp])
 
     bgm_file = project.get("bgm_file", "")
     has_bgm = bool(bgm_file) and os.path.exists(bgm_file)

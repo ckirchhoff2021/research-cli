@@ -24,11 +24,19 @@ from pydantic import BaseModel
 from web.voice_companion.backend.engine_manager import (
     ALL_ENGINES,
     build_qwen_args,
+    embedding_engine,
     get_available_qwen_models,
     llm_engine,
     stt_engine,
     tts_engine,
 )
+
+HUB_ENGINES = {
+    "llm": llm_engine,
+    "embedding": embedding_engine,
+    "stt": stt_engine,
+    "tts": tts_engine,
+}
 from .rag import CUSTOM_KB_DIR, kb
 from .sysmon import get_system_metrics
 
@@ -182,7 +190,7 @@ def api_overview():
     return {
         "ok": True,
         "system": get_system_metrics(),
-        "engines": {k: svc.status() for k, svc in ALL_ENGINES.items()},
+        "engines": {k: svc.status() for k, svc in HUB_ENGINES.items()},
         "qwen_models": get_available_qwen_models(),
         "checkpoints": _list_checkpoints(),
         "voices": _list_voices(),
@@ -206,7 +214,7 @@ class EngineStartBody(BaseModel):
 
 @app.post("/api/engines/{key}/start")
 def api_engine_start(key: str, body: EngineStartBody | None = None):
-    if key not in ALL_ENGINES:
+    if key not in HUB_ENGINES:
         raise HTTPException(404, f"未知引擎: {key}")
     cfg = body or EngineStartBody()
     extra = None
@@ -215,7 +223,7 @@ def api_engine_start(key: str, body: EngineStartBody | None = None):
     elif key == "tts":
         extra = ["--preload", cfg.tts_model or "cosyvoice3"]
     try:
-        st = ALL_ENGINES[key].start(extra_args=extra)
+        st = HUB_ENGINES[key].start(extra_args=extra)
     except Exception as exc:
         raise HTTPException(500, str(exc)) from exc
     return {"ok": True, "engine": st}
@@ -223,16 +231,16 @@ def api_engine_start(key: str, body: EngineStartBody | None = None):
 
 @app.post("/api/engines/{key}/stop")
 def api_engine_stop(key: str):
-    if key not in ALL_ENGINES:
+    if key not in HUB_ENGINES:
         raise HTTPException(404, f"未知引擎: {key}")
-    return {"ok": True, "engine": ALL_ENGINES[key].stop()}
+    return {"ok": True, "engine": HUB_ENGINES[key].stop()}
 
 
 @app.post("/api/engines/start_all")
 def api_engines_start_all(body: EngineStartBody | None = None):
     cfg = body or EngineStartBody()
     res = {}
-    for key, svc in ALL_ENGINES.items():
+    for key, svc in HUB_ENGINES.items():
         extra = None
         if key == "llm":
             extra = build_qwen_args(cfg.qwen_model, cfg.qwen_backend, cfg.thinking)
@@ -244,7 +252,7 @@ def api_engines_start_all(body: EngineStartBody | None = None):
 
 @app.post("/api/engines/stop_all")
 def api_engines_stop_all():
-    return {"ok": True, "engines": {k: svc.stop() for k, svc in ALL_ENGINES.items()}}
+    return {"ok": True, "engines": {k: svc.stop() for k, svc in HUB_ENGINES.items()}}
 
 
 # ── 3. 本地离线知识库 RAG ──

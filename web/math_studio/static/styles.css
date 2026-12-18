@@ -1,18 +1,18 @@
 /* ── Math Studio · 深色玻璃拟态 ───────────────────── */
 :root{
-  --bg0:#0b0e1a;
-  --bg1:#131832;
-  --glass:rgba(255,255,255,.055);
-  --glass-strong:rgba(255,255,255,.09);
-  --border:rgba(255,255,255,.11);
-  --text:#e8ecf8;
-  --text-dim:#9aa3c0;
-  --text-faint:#6b7498;
-  --accent1:#7c9cff;
-  --accent2:#b18cff;
-  --accent3:#3ddc97;
-  --warn:#ffd166;
-  --danger:#ff6b8a;
+  --bg0:#0c0e14;
+  --bg1:#12151f;
+  --glass:rgba(23,27,39,.84);
+  --glass-strong:rgba(29,34,49,.92);
+  --border:#283044;
+  --text:#eef2fa;
+  --text-dim:#8f99b2;
+  --text-faint:#64748b;
+  --accent1:#6ea8fe;
+  --accent2:#b388ff;
+  --accent3:#3dd68c;
+  --warn:#f5b942;
+  --danger:#f06565;
   --radius:16px;
   --shadow:0 12px 40px rgba(0,0,0,.35);
 }

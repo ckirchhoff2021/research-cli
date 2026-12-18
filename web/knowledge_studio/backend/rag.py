@@ -14,6 +14,9 @@ from .models import RecallHit, normalize_tags
 load_dotenv()
 
 
+LOCAL_LLM_BASE_URL = os.getenv("LOCAL_LLM_URL", "http://127.0.0.1:8103/v1").rstrip("/")
+
+
 def _get_llm_config() -> tuple[Optional[str], Optional[str], Optional[str]]:
     api_key = os.getenv("BRAIN_API_KEY") or os.getenv("OPENAI_API_KEY")
     base_url = os.getenv("BRAIN_API_URL") or os.getenv("OPENAI_BASE_URL")
@@ -21,13 +24,48 @@ def _get_llm_config() -> tuple[Optional[str], Optional[str], Optional[str]]:
     return api_key, base_url, model
 
 
+def _probe_local_llm() -> tuple[bool, str]:
+    try:
+        import httpx
+
+        with httpx.Client(trust_env=False, timeout=1.0) as client:
+            r = client.get(f"{LOCAL_LLM_BASE_URL}/models")
+            if r.status_code == 200:
+                data = r.json().get("data") or []
+                mid = data[0].get("id") if data and isinstance(data[0], dict) else "local-qwen"
+                return True, str(mid)
+    except Exception:
+        pass
+    return False, ""
+
+
+def get_llm_status() -> dict[str, Any]:
+    api_key, _, cloud_model = _get_llm_config()
+    local_ok, local_model = _probe_local_llm()
+    return {
+        "cloud_available": bool(api_key),
+        "cloud_model": cloud_model or "",
+        "local_available": local_ok,
+        "local_model": local_model,
+        "local_base_url": LOCAL_LLM_BASE_URL,
+    }
+
+
 def llm_available() -> bool:
     api_key, _, _ = _get_llm_config()
-    return bool(api_key)
+    if api_key:
+        return True
+    local_ok, _ = _probe_local_llm()
+    return local_ok
 
 
-def ask_with_recall(question: str, hits: list[RecallHit]) -> dict[str, Any]:
-    """Answer a question grounded in FTS5-recalled chunks, with graceful offline fallback."""
+def ask_with_recall(
+    question: str,
+    hits: list[RecallHit],
+    llm_mode: str = "auto",
+    history: Optional[list[dict[str, str]]] = None,
+) -> dict[str, Any]:
+    """Answer a question grounded in hybrid-recalled chunks using Cloud or Local LLM, with offline fallback."""
     citations = [
         {
             "index": i + 1,
@@ -41,46 +79,107 @@ def ask_with_recall(question: str, hits: list[RecallHit]) -> dict[str, Any]:
         for i, h in enumerate(hits)
     ]
 
-    if not hits:
-        return {
-            "answer": "知识库中暂未召回与该问题直接相关的条目。建议换个关键词，或先新建相关笔记。",
-            "citations": [],
-            "used_llm": False,
-        }
+    api_key, base_url, cloud_model = _get_llm_config()
+    local_ok, local_model = _probe_local_llm() if llm_mode in ("local", "auto") else (False, "")
 
-    api_key, base_url, model = _get_llm_config()
-    if not api_key:
-        lines = ["当前未配置 LLM Key，已为你基于本地 FTS5 召回整理出最相关的知识片段：\n"]
+    use_local = (llm_mode == "local") or (llm_mode == "auto" and not api_key and local_ok)
+    use_cloud = (llm_mode == "cloud" and bool(api_key)) or (llm_mode == "auto" and bool(api_key))
+
+    if not use_local and not use_cloud:
+        if not hits:
+            return {
+                "answer": "知识库中暂未召回与该问题直接相关的条目，且当前未连接大语言模型。建议换个关键词，或在 `.env` 中配置 `BRAIN_API_KEY` / 启动本地 Qwen3.5 服务。",
+                "citations": [],
+                "used_llm": False,
+                "llm_source": "offline",
+                "model_used": "",
+            }
+        lines = ["当前未连接大语言模型，已为你基于本地召回整理出最相关的知识片段：\n"]
         for c in citations:
             heading = f" › {c['heading']}" if c["heading"] else ""
             lines.append(f"- **[{c['index']}] {c['title']}{heading}**：{c['snippet']}")
-        return {"answer": "\n".join(lines), "citations": citations, "used_llm": False}
+        return {
+            "answer": "\n".join(lines),
+            "citations": citations,
+            "used_llm": False,
+            "llm_source": "offline",
+            "model_used": "",
+        }
 
     try:
+        import httpx
         from openai import OpenAI
 
-        client = OpenAI(api_key=api_key, base_url=base_url or None, timeout=30.0)
+        if use_local:
+            if not local_ok:
+                raise RuntimeError(f"本地 Qwen 服务未运行（{LOCAL_LLM_BASE_URL}）")
+            client = OpenAI(
+                api_key="EMPTY",
+                base_url=LOCAL_LLM_BASE_URL,
+                http_client=httpx.Client(trust_env=False, timeout=60.0),
+            )
+            chosen_model = local_model or "default"
+            llm_source = "local"
+        else:
+            client = OpenAI(api_key=api_key, base_url=base_url or None, timeout=45.0)
+            chosen_model = cloud_model or "gpt-4o-mini"
+            llm_source = "cloud"
+
         context_blocks = []
         for c in citations:
             heading = f" / 章节：{c['heading']}" if c["heading"] else ""
             context_blocks.append(f"[{c['index']}] 文档《{c['title']}》{heading}\n{c['snippet']}")
-        prompt = (
-            "你是一个严谨的私人知识库助手。请仅根据下方召回的知识片段回答用户问题，"
-            "在引用处标注如 [1]、[2]；若片段不足以完整回答，请明确说明。\n\n"
-            f"## 召回片段\n" + "\n\n".join(context_blocks) + f"\n\n## 用户问题\n{question}"
+
+        sys_prompt = (
+            "你是一个严谨、清晰的私人知识库 AI 助手。"
+            "优先结合下方召回的知识库片段回答用户问题，并在引用处标注如 [1]、[2]；"
+            "如果知识库片段不足以完整回答，请先说明知识库中涉及的部分，再结合你的通用知识补充清晰解答。"
         )
+        messages: list[dict[str, str]] = [{"role": "system", "content": sys_prompt}]
+        for turn in (history or [])[-6:]:
+            role = turn.get("role")
+            content = (turn.get("content") or "").strip()
+            if role in ("user", "assistant") and content:
+                messages.append({"role": role, "content": content[:2000]})
+
+        if context_blocks:
+            user_content = f"## 召回的知识库片段\n" + "\n\n".join(context_blocks) + f"\n\n## 当前问题\n{question}"
+        else:
+            user_content = f"（注：知识库中未检索到直接匹配的片段）\n\n## 当前问题\n{question}"
+        messages.append({"role": "user", "content": user_content})
+
         resp = client.chat.completions.create(
-            model=model,
-            messages=[{"role": "user", "content": prompt}],
+            model=chosen_model,
+            messages=messages,
             temperature=0.3,
         )
         answer = (resp.choices[0].message.content or "").strip()
-        return {"answer": answer, "citations": citations, "used_llm": True}
+        return {
+            "answer": answer,
+            "citations": citations,
+            "used_llm": True,
+            "llm_source": llm_source,
+            "model_used": chosen_model,
+        }
     except Exception as exc:
-        lines = [f"LLM 调用失败（{exc}），已降级展示本地召回片段：\n"]
+        if not hits:
+            return {
+                "answer": f"大模型调用失败（{exc}），且知识库未召回直接匹配片段。",
+                "citations": [],
+                "used_llm": False,
+                "llm_source": "offline",
+                "model_used": "",
+            }
+        lines = [f"大模型调用失败（{exc}），已降级展示本地召回片段：\n"]
         for c in citations:
             lines.append(f"- **[{c['index']}] {c['title']}**：{c['snippet']}")
-        return {"answer": "\n".join(lines), "citations": citations, "used_llm": False}
+        return {
+            "answer": "\n".join(lines),
+            "citations": citations,
+            "used_llm": False,
+            "llm_source": "offline",
+            "model_used": "",
+        }
 
 
 def structurize_raw_text(

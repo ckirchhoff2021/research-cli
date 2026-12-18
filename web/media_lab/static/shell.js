@@ -5,7 +5,7 @@ const STUDIO_URLS = {
   podcast: "/apps/podcast/",
   threejs: "/apps/threejs/",
   musicviz: "/apps/musicviz/",
-  golf: "/apps/golf/",
+  billiards: "/apps/billiards/",
   gallery3d: "/apps/gallery3d/",
   speech: "/apps/speech/",
   timeseries: "/apps/timeseries/",

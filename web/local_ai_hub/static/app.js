@@ -79,7 +79,7 @@
     $("#statDsSub").textContent = `${(data.datasets?.files || []).length} 个 JSONL 数据集文件`;
 
     // 侧边引擎状态点
-    for (const k of ["stt", "llm", "tts"]) {
+    for (const k of ["llm", "embedding", "stt", "tts"]) {
       const st = data.engines?.[k]?.state || "stopped";
       const dot = document.querySelector(`#railEngineDots [data-k="${k}"] .dot`);
       if (dot) dot.className = `dot ${st}`;
@@ -88,7 +88,7 @@
     // 引擎卡片
     const cardsBox = $("#engineCards");
     cardsBox.innerHTML = "";
-    for (const k of ["llm", "stt", "tts"]) {
+    for (const k of ["llm", "embedding", "stt", "tts"]) {
       const e = data.engines?.[k];
       if (!e) continue;
       const isUp = e.state === "running" || e.state === "starting";

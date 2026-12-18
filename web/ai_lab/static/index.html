@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AI Lab · 本地智能与科研学习中心</title>
+  <style>
+    :root {
+      --bg: #0c0e14;
+      --rail: #12151f;
+      --panel: #171b27;
+      --border: #283044;
+      --text: #eef2fa;
+      --muted: #8f99b2;
+      --accent: #6ea8fe;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", sans-serif; }
+    .shell { display: flex; width: 100%; height: 100%; }
+    .sidebar { width: 210px; flex-shrink: 0; background: var(--rail); border-right: 1px solid var(--border); display: flex; flex-direction: column; padding: 14px 10px; gap: 4px; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 8px 14px; border-bottom: 1px solid var(--border); margin-bottom: 10px; }
+    .brand-icon { width: 34px; height: 34px; border-radius: 10px; background: linear-gradient(135deg, #6ea8fe, #b388ff); color: #0b0d14; display: grid; place-items: center; font-size: 17px; font-weight: 800; }
+    .brand-title { font-size: 15px; font-weight: 700; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+    .nav-group { font-size: 11px; color: var(--muted); font-weight: 600; padding: 10px 10px 4px; letter-spacing: .5px; }
+    .nav-item { width: 100%; border: 1px solid transparent; background: transparent; color: var(--text); padding: 9px 10px; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-size: 13.5px; cursor: pointer; text-align: left; transition: 0.15s; }
+    .nav-item:hover { background: rgba(110,168,254,.08); }
+    .nav-item.active { background: rgba(110,168,254,.16); border-color: rgba(110,168,254,.38); font-weight: 600; }
+    .nav-icon { font-size: 16px; width: 22px; text-align: center; }
+    .sidebar-footer { margin-top: auto; padding-top: 10px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); line-height: 1.5; padding-inline: 6px; display: flex; flex-direction: column; gap: 8px; }
+    .reload-btn { width: 100%; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 12px; cursor: pointer; transition: 0.15s; }
+    .reload-btn:hover { border-color: rgba(110,168,254,.45); background: rgba(110,168,254,.12); }
+    .main-stage { flex: 1; position: relative; background: var(--bg); }
+    .studio-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; background: var(--bg); }
+    .studio-frame.active { display: block; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">⚡</div>
+        <div>
+          <div class="brand-title">AI Lab</div>
+          <div class="brand-sub">本地智能与科研中心</div>
+        </div>
+      </div>
+
+      <div class="nav-group">本地 AI 与知识</div>
+      <button class="nav-item active" data-tab="local_ai">
+        <span class="nav-icon">⚡</span><span>LocalMind 工作台</span>
+      </button>
+      <button class="nav-item" data-tab="knowledge">
+        <span class="nav-icon">📚</span><span>私人知识库</span>
+      </button>
+      <button class="nav-item" data-tab="voice_companion">
+        <span class="nav-icon">🎙️</span><span>EchoMate 语音伙伴</span>
+      </button>
+
+      <div class="nav-group">学科与科研</div>
+      <button class="nav-item" data-tab="math">
+        <span class="nav-icon">∮</span><span>Math 曲线曲面</span>
+      </button>
+      <button class="nav-item" data-tab="english">
+        <span class="nav-icon">🔤</span><span>English 进阶工坊</span>
+      </button>
+
+      <div class="sidebar-footer">
+        <button class="reload-btn" id="btnReloadFrame" title="刷新当前页面 (Cmd+R)">↻ 刷新当前工坊</button>
+        <div>单端口聚合 5 大工坊 · Media Lab (:8888)</div>
+      </div>
+    </aside>
+
+    <main class="main-stage" id="stage"></main>
+  </div>
+
+  <script>
+    const STUDIO_URLS = {
+      local_ai: "/apps/local_ai/",
+      knowledge: "/apps/knowledge/",
+      voice_companion: "/apps/voice_companion/",
+      math: "/apps/math/",
+      english: "/apps/english/",
+    };
+    const stage = document.getElementById("stage");
+    const frames = {};
+
+    let activeTab = "local_ai";
+
+    function switchTab(tab) {
+      activeTab = tab;
+      document.querySelectorAll(".nav-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.tab === tab);
+      });
+      if (!frames[tab]) {
+        const ifr = document.createElement("iframe");
+        ifr.className = "studio-frame";
+        ifr.src = STUDIO_URLS[tab] + "?v=" + Date.now();
+        stage.appendChild(ifr);
+        frames[tab] = ifr;
+      }
+      Object.entries(frames).forEach(([k, ifr]) => {
+        ifr.classList.toggle("active", k === tab);
+      });
+    }
+
+    function reloadCurrentTab() {
+      const ifr = frames[activeTab];
+      if (ifr) {
+        ifr.src = STUDIO_URLS[activeTab] + "?v=" + Date.now();
+      }
+    }
+
+    document.getElementById("btnReloadFrame").addEventListener("click", reloadCurrentTab);
+    window.addEventListener("keydown", (e) => {
+      if ((e.metaKey || e.ctrlKey) && (e.key === "r" || e.key === "R")) {
+        e.preventDefault();
+        reloadCurrentTab();
+      }
+    });
+
+    document.querySelectorAll(".nav-item").forEach(btn => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+
+    switchTab("local_ai");
+  </script>
+</body>
+</html>

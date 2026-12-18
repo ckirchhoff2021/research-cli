@@ -210,16 +210,34 @@ function renderEmbeddingBadge() {
   const e = state.embedding || {};
   const dot = $("#embed-dot");
   const label = $("#embed-label");
+  const launchBtn = $("#btn-embed-launch");
+  const qaLaunchBtn = $("#btn-qa-embed-launch");
+  const qaBadge = $("#qa-mode-badge");
   if (!dot || !label) return;
   dot.classList.remove("online", "warn");
   if (e.available && e.index_ready) {
     dot.classList.add("online");
     label.textContent = `Embedding 就绪 (${e.indexed_chunks || 0} 块)`;
+    if (qaBadge) qaBadge.textContent = "混合召回 · FAISS";
   } else if (e.available) {
     dot.classList.add("warn");
     label.textContent = `Embedding 在线 · 待建索引`;
+    if (qaBadge) qaBadge.textContent = "Embedding 在线";
+  } else if (e.starting || e.managed) {
+    dot.classList.add("warn");
+    label.textContent = `Embedding 启动中...`;
+    if (qaBadge) qaBadge.textContent = "向量启动中";
   } else {
-    label.textContent = `Embedding 未连接 · 点击配置`;
+    label.textContent = `Embedding 未连接`;
+    if (qaBadge) qaBadge.textContent = "FTS5 召回";
+  }
+
+  if (launchBtn) {
+    launchBtn.textContent = e.available ? (e.managed ? "⏹ 停止" : "✓ 在线") : (e.starting ? "⏳ 启动中" : "⚡ 拉起");
+    launchBtn.disabled = Boolean(e.starting && !e.available) || (e.available && !e.managed);
+  }
+  if (qaLaunchBtn) {
+    qaLaunchBtn.textContent = e.available ? "🟢 向量在线" : (e.starting ? "⏳ 启动中" : "⚡ 拉起向量");
   }
 }
 
@@ -444,6 +462,10 @@ async function openDoc(docId, scrollAnchor = "") {
   state.dirty = false;
   updateSaveIndicator();
 
+  $("#tab-stage-docs")?.classList.add("active");
+  $("#tab-stage-qa")?.classList.remove("active");
+  $("#stage-docs")?.classList.remove("hidden");
+  $("#stage-qa")?.classList.add("hidden");
   $("#empty-state").classList.add("hidden");
   $("#doc-workspace").classList.remove("hidden");
 
@@ -934,17 +956,54 @@ function wireEvents() {
     }
   };
 
-  // Ask Modal
-  $("#btn-ask").onclick = () => {
-    openModal("#modal-ask");
-    setTimeout(() => $("#ask-input").focus(), 40);
+  // Unified Main Stage Switcher (Docs vs Full-Width AI Q&A)
+  state.qaHistory = [];
+  const switchMainStage = (stage) => {
+    const isQa = stage === "qa";
+    $("#tab-stage-docs")?.classList.toggle("active", !isQa);
+    $("#tab-stage-qa")?.classList.toggle("active", isQa);
+    $("#stage-docs")?.classList.toggle("hidden", isQa);
+    $("#stage-qa")?.classList.toggle("hidden", !isQa);
+    if (isQa) setTimeout(() => $("#qa-input")?.focus(), 40);
   };
-  const runAsk = async () => {
-    const q = $("#ask-input").value.trim();
+
+  $("#tab-stage-docs").onclick = () => switchMainStage("docs");
+  $("#tab-stage-qa").onclick = () => switchMainStage("qa");
+  if ($("#btn-ask")) $("#btn-ask").onclick = () => switchMainStage("qa");
+  $("#btn-qa-clear").onclick = () => {
+    state.qaHistory = [];
+    $("#qa-messages").innerHTML = `
+      <div class="qa-welcome">
+        <div class="qa-welcome-icon">✨</div>
+        <h3>对话已清空</h3>
+        <p>请继续向私人知识库提问，支持多轮追问与出处溯源。</p>
+      </div>`;
+  };
+
+  const sendQaQuestion = async (presetQ = null) => {
+    const input = $("#qa-input");
+    const q = (presetQ ?? input.value).trim();
     if (!q) return;
-    const btn = $("#btn-confirm-ask");
+    if (!presetQ) input.value = "";
+
+    const msgBox = $("#qa-messages");
+    const welcome = msgBox.querySelector(".qa-welcome");
+    if (welcome) welcome.remove();
+
+    const userEl = document.createElement("div");
+    userEl.className = "qa-msg qa-msg-user";
+    userEl.innerHTML = `<div class="qa-bubble">${escapeHtml(q)}</div>`;
+    msgBox.appendChild(userEl);
+
+    const aiEl = document.createElement("div");
+    aiEl.className = "qa-msg qa-msg-ai";
+    aiEl.innerHTML = `<div class="qa-bubble"><span style="color:var(--text-muted)">⏳ 正在检索知识库并调用大模型生成回答...</span></div>`;
+    msgBox.appendChild(aiEl);
+    msgBox.scrollTop = msgBox.scrollHeight;
+
+    const llmMode = $("#qa-llm-select")?.value || "auto";
+    const btn = $("#btn-qa-send");
     btn.disabled = true;
-    btn.textContent = "召回中...";
     try {
       const data = await api("/api/ask", {
         method: "POST",
@@ -954,31 +1013,61 @@ function wireEvents() {
           type: state.filters.type,
           tag: state.filters.tag,
           top_k: 5,
+          llm_mode: llmMode,
+          history: state.qaHistory.slice(-6),
         }),
       });
-      $("#ask-result").classList.remove("hidden");
-      renderMarkdownInto($("#ask-answer"), data.answer);
-      const citeWrap = $("#ask-citations");
-      citeWrap.innerHTML = "";
-      (data.citations || []).forEach((c) => {
-        const div = document.createElement("div");
-        div.className = "link-item";
-        div.innerHTML = `<div><strong>[${c.index}] ${escapeHtml(c.title)}</strong>${c.heading ? ` › ${escapeHtml(c.heading)}` : ""}</div>
-          <div class="link-sub">${escapeHtml(c.snippet)}</div>`;
-        div.onclick = () => {
-          closeModals();
-          openDoc(c.doc_id, c.anchor);
-        };
-        citeWrap.appendChild(div);
-      });
+      const srcLabel = data.llm_source === "cloud"
+        ? `☁️ 云端大模型 (${escapeHtml(data.model_used || "LLM")})`
+        : data.llm_source === "local"
+          ? `⚡ 本地 Qwen (${escapeHtml(data.model_used || "MLX")})`
+          : `📄 本地召回（未连接大模型）`;
+      const citeCount = (data.citations || []).length;
+
+      aiEl.innerHTML = `<div class="qa-model-tag">${srcLabel} · 召回 ${citeCount} 条片段</div><div class="qa-bubble"></div>`;
+      const bubble = aiEl.querySelector(".qa-bubble");
+      renderMarkdownInto(bubble, data.answer || "未生成有效回答。");
+
+      state.qaHistory.push({ role: "user", content: q });
+      state.qaHistory.push({ role: "assistant", content: data.answer || "" });
+
+      const cites = data.citations || [];
+      if (cites.length) {
+        const citeList = document.createElement("div");
+        citeList.className = "qa-citations";
+        cites.forEach((c) => {
+          const item = document.createElement("div");
+          item.className = "qa-cite-item";
+          item.innerHTML = `<div class="qa-cite-title">[${c.index}] ${escapeHtml(c.title)}${c.heading ? ` › ${escapeHtml(c.heading)}` : ""}</div>
+            <div class="qa-cite-snippet">${escapeHtml(c.snippet)}</div>`;
+          item.onclick = () => {
+            switchMainStage("docs");
+            openDoc(c.doc_id, c.anchor);
+          };
+          citeList.appendChild(item);
+        });
+        aiEl.appendChild(citeList);
+      }
+    } catch (err) {
+      aiEl.querySelector(".qa-bubble").textContent = `问答失败：${err.message || err}`;
     } finally {
       btn.disabled = false;
-      btn.textContent = "提问";
+      msgBox.scrollTop = msgBox.scrollHeight;
     }
   };
-  $("#btn-confirm-ask").onclick = runAsk;
-  $("#ask-input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") runAsk();
+
+  $("#btn-qa-send").onclick = () => sendQaQuestion();
+  $("#qa-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendQaQuestion();
+    }
+  });
+  $("#qa-messages").addEventListener("click", (e) => {
+    const chip = e.target.closest(".qa-chip");
+    if (chip && chip.dataset.q) {
+      sendQaQuestion(chip.dataset.q);
+    }
   });
 
   // Import Markdown
@@ -1022,6 +1111,69 @@ function wireEvents() {
       : `📦 FAISS 向量索引尚未构建（当前自动降级为 FTS5 词法召回）`;
     box.innerHTML = `<div>${statusText}</div><div>${idxText}</div>`;
   };
+
+  // Embedding one-click start / stop
+  let embedPollTimer = null;
+  const pollEmbeddingUntilReady = () => {
+    if (embedPollTimer) clearInterval(embedPollTimer);
+    let tries = 0;
+    embedPollTimer = setInterval(async () => {
+      tries++;
+      try {
+        const e = await api("/api/embedding/status");
+        state.embedding = e;
+        renderEmbeddingBadge();
+        if (!$("#modal-embed").classList.contains("hidden")) renderEmbedStatusBox(e);
+        if (e.available || tries >= 30) {
+          clearInterval(embedPollTimer);
+          embedPollTimer = null;
+          if (e.available) toast("本地 Embedding 向量服务已就绪！");
+        }
+      } catch {
+        clearInterval(embedPollTimer);
+        embedPollTimer = null;
+      }
+    }, 1500);
+  };
+
+  const startEmbeddingService = async () => {
+    toast("正在拉起本地 Embedding 向量服务 (:8104)...");
+    const res = await api("/api/embedding/start", { method: "POST" });
+    state.embedding = res.embedding;
+    renderEmbeddingBadge();
+    if (!$("#modal-embed").classList.contains("hidden")) renderEmbedStatusBox(res.embedding);
+    if (res.embedding?.available) {
+      toast("Embedding 服务已在线！");
+    } else {
+      pollEmbeddingUntilReady();
+    }
+  };
+
+  const stopEmbeddingService = async () => {
+    if (embedPollTimer) {
+      clearInterval(embedPollTimer);
+      embedPollTimer = null;
+    }
+    const res = await api("/api/embedding/stop", { method: "POST" });
+    state.embedding = res.embedding;
+    renderEmbeddingBadge();
+    if (!$("#modal-embed").classList.contains("hidden")) renderEmbedStatusBox(res.embedding);
+    toast("已停止托管的 Embedding 服务");
+  };
+
+  $("#btn-embed-launch").onclick = () => {
+    if (state.embedding?.managed) stopEmbeddingService();
+    else startEmbeddingService();
+  };
+  $("#btn-qa-embed-launch").onclick = () => {
+    if (state.embedding?.available) {
+      $("#btn-embed-status").click();
+    } else {
+      startEmbeddingService();
+    }
+  };
+  $("#btn-modal-embed-start").onclick = startEmbeddingService;
+  $("#btn-modal-embed-stop").onclick = stopEmbeddingService;
 
   $("#btn-embed-status").onclick = async () => {
     const e = await api("/api/embedding/status");

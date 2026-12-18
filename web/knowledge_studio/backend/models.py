@@ -156,6 +156,8 @@ class AskRequest(BaseModel):
     type: Optional[str] = None
     tag: Optional[str] = None
     top_k: int = Field(default=5, ge=1, le=15)
+    llm_mode: str = Field(default="auto")  # auto | cloud | local
+    history: list[dict[str, str]] = Field(default_factory=list)
 
 
 class StructurizeRequest(BaseModel):
