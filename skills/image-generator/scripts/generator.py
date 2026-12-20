@@ -10,6 +10,10 @@ import time
 
 load_dotenv()
 
+# 火山方舟为国内直连端点：清除代理环境变量，避免继承失效的临时代理(如 Clash 旧端口)导致 APIConnectionError
+for _proxy_key in ("http_proxy", "https_proxy", "HTTP_PROXY", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"):
+    os.environ.pop(_proxy_key, None)
+
 
 def pil_to_base64_with_prefix(image: Image.Image, fmt='jpeg') -> str:
     fmt = fmt.lower()

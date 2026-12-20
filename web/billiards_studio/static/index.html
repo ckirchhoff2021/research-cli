@@ -257,11 +257,13 @@
     const matBall = new CANNON.Material("ball");
     const matRail = new CANNON.Material("rail");
     const matBump = new CANNON.Material("bump");
+    const matFloor = new CANNON.Material("floor");
     world.addContactMaterial(new CANNON.ContactMaterial(matBall, matBall, { friction: 0.04, restitution: 0.94 }));
     world.addContactMaterial(new CANNON.ContactMaterial(matBall, matRail, { friction: 0.12, restitution: 0.86 }));
     world.addContactMaterial(new CANNON.ContactMaterial(matBall, matBump, { friction: 0.05, restitution: 1.45 }));
+    world.addContactMaterial(new CANNON.ContactMaterial(matBall, matFloor, { friction: 0.12, restitution: 0.0 }));
 
-    const floorBody = new CANNON.Body({ mass: 0, material: matRail });
+    const floorBody = new CANNON.Body({ mass: 0, material: matFloor });
     floorBody.addShape(new CANNON.Plane());
     floorBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
     world.addBody(floorBody);
@@ -368,7 +370,7 @@
       const mesh = new THREE.Mesh(ballGeo, mat);
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.position.set(...pos);
+      mesh.position.set(pos[0], ballR, pos[2]);
       scene.add(mesh);
 
       const body = new CANNON.Body({
@@ -380,7 +382,7 @@
         sleepTimeLimit: 0.4,
       });
       body.addShape(new CANNON.Sphere(ballR));
-      body.position.set(...pos);
+      body.position.set(pos[0], ballR, pos[2]);
       body.addEventListener("collide", (e) => {
         const s = Math.abs(e.contact.getImpactVelocityAlongNormal());
         if (s > 1.2) clack(s, false);
@@ -830,14 +832,13 @@
 
       // 白球同步与进袋检测
       if (cueBall) {
-        cueBall.body.position.y = ballR + 0.01;
         cueBall.mesh.position.copy(cueBall.body.position);
         cueBall.mesh.quaternion.copy(cueBall.body.quaternion);
         for (const [px, pz] of pockets) {
           if (Math.hypot(cueBall.body.position.x - px, cueBall.body.position.z - pz) < pocketR + 0.08) {
             burst(cueBall.body.position, "#38bdf8", 14);
             const cp = currentTable?.cue_pos || [0, ballR + 0.02, 5.2];
-            cueBall.body.position.set(cp[0], ballR + 0.02, cp[2]);
+            cueBall.body.position.set(cp[0], ballR, cp[2]);
             cueBall.body.velocity.set(0, 0, 0);
             cueBall.body.angularVelocity.set(0, 0, 0);
             document.getElementById("tipBar").textContent = "⚠️ 白球落袋！已自动重置回开球点";
@@ -848,7 +849,6 @@
       let remaining = 0;
       for (const b of balls) {
         if (b.pocketed) continue;
-        b.body.position.y = ballR + 0.01;
         b.mesh.position.copy(b.body.position);
         b.mesh.quaternion.copy(b.body.quaternion);
         let fell = false;
