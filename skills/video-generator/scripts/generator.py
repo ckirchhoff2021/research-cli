@@ -41,7 +41,8 @@ def save_to_local(url, output_path=None):
         os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
         video_file = output_path
     else:
-        output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "outputs")
+        repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+        output_dir = os.path.join(repo_root, "outputs", "video-generator")
         os.makedirs(output_dir, exist_ok=True)
         ms_ts = int(time.time() * 1000)
         video_file = os.path.join(output_dir, f"dance_{ms_ts}.mp4")

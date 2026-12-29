@@ -103,13 +103,13 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--size", default=None, choices=["1K", "1.5K", "2K"],
                    help="输出尺寸，默认由模型自动决定")
     p.add_argument("--out-dir", type=Path, default=None,
-                   help="输出目录，默认 <skill>/outputs/layers_demo")
+                   help="输出目录，默认 outputs/image-generator/layers_demo")
     return p.parse_args()
 
 
 def main() -> int:
     args = parse_args()
-    out_dir = args.out_dir or (SKILL_DIR / "outputs" / "layers_demo")
+    out_dir = args.out_dir or (REPO_ROOT / "outputs" / "image-generator" / "layers_demo")
     decompose(args.image, args.prompt, out_dir, args.size)
     return 0
 

@@ -79,7 +79,7 @@ outputs/<书名>绘本/
 - 提示词 = 风格锚点 + 角色档案（如涉及）+ 场景画面描述，写成一条连贯的单行中文描述。
 - 尺寸默认 `2K`（绘本内页足够清晰）；用户明确要求更高清晰度时用 `3K`/`4K`。
 - **并行分批**：每批同时发起 3 个生成调用，批次之间互不依赖，全部完成后再发下一批。9~12 张图通常 3~4 批完成。
-- 脚本会把图片保存到 `skills/image-generator/outputs/dream_<时间戳>.jpg`，并在输出中打印 `Saved to: <绝对路径>`。**记录好每张图对应的生成顺序**（按调用顺序与输出顺序一一对应）。
+- 脚本会把图片保存到仓库根 `outputs/image-generator/dream_<时间戳>.jpg`，并在输出中打印 `Saved to: <绝对路径>`（若单独共享给其他 Agent，也可改为调用全局 `media-cli image generate`）。**记录好每张图对应的生成顺序**（按调用顺序与输出顺序一一对应）。
 
 **失败重试**：某张图生成失败时，先重试一次（可能是网络波动）；连续失败再检查报错。重试仍失败时调整提示词（如去掉可能触发审核的词）后重试，同一场景最多重试 3 次。
 
@@ -89,8 +89,8 @@ outputs/<书名>绘本/
 
 ```bash
 mkdir -p "outputs/<书名>绘本/images"
-mv skills/image-generator/outputs/dream_xxx.jpg "outputs/<书名>绘本/images/00_封面.jpg"
-mv skills/image-generator/outputs/dream_yyy.jpg "outputs/<书名>绘本/images/01_<场景名>.jpg"
+mv outputs/image-generator/dream_xxx.jpg "outputs/<书名>绘本/images/00_封面.jpg"
+mv outputs/image-generator/dream_yyy.jpg "outputs/<书名>绘本/images/01_<场景名>.jpg"
 # ... 依此类推
 ```
 

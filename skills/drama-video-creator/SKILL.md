@@ -62,7 +62,7 @@ description: 剧情短视频创作技能，支持从一句话创意自动生成�
 .venv/bin/python skills/drama-video-creator/scripts/drama.py gen <project_id>
 ```
 - 每个分镜的 prompt 构建：`[风格锚点] + [角色外观锁定段逐字复制] + [场景] + [人物动作表情+对白对应表演] + [运镜]`
-- 逐个调用 video-generator 生成10秒片段（传角色参考图）
+- 逐个调用 video-generator 生成 6-8 秒片段（Seedance 硬上限 10 秒，传角色参考图；产物统一归档至仓库根 `outputs/`）
 - 已完成的片段自动跳过（断点续跑）
 
 ### 步骤4：合成成片
@@ -125,7 +125,7 @@ outputs/drama_video/<project_id>/
 - 如有 PolicyViolation 错误，自动修改 prompt 重试（最多2次）
 
 ## 注意事项
-1. 视频生成单段10s/1080p约需4-5分钟，全流程7段约30-40分钟
+1. 视频生成单段 6-8s/1080p 约需 2-4 分钟（Seedance 硬上限 10s，全流程 7 段约 20-35 分钟）
 2. 角色参考图必须是CG/插画/3D风格，不能是真人照片
 3. 对白是先于视频生成的（确定时长后再让视频按表演生成），保证音画同步
 4. BGM在对白段落自动降低至30%音量，非对白段落45%

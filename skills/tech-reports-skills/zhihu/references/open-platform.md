@@ -28,28 +28,24 @@ X-Request-Timestamp: <Unix 秒级时间戳>
 
 不要在回答、日志或文件中重复完整 Access Secret。CLI 配置完成后只显示脱敏信息和验证状态。
 
-## 当前邀测免费额度
+## 查询额度与用量
 
-| 能力 | 每日额度 |
-|---|---:|
-| 全网搜索 | 5,000 次 |
-| 知乎搜索 | 5,000 次 |
-| 知乎热榜 | 100 次 |
-| 知乎用户数据 | 10,000 次 |
-| 知乎直答 | 100 次 |
-| 知识库 | 500 次 |
-| 小工具 | 10 次 |
+额度以当前账号的实时查询结果为准：
 
-额度规则：
+- 网页：打开[个人中心](https://developer.zhihu.com/profile)，查看「用量统计」。
+- CLI：运行 `zhihu-cli quota` 查看当前账号的各项 API 额度；只查全网搜索时运行 `zhihu-cli quota --api-id global_search`。更多筛选方式见 [CLI 使用文档](cli.md#查询额度)。
+
+CLI 返回的 `TotalQuota`、`TotalUsed`、`RemainingQuota` 分别表示当前自然日总额度、已用额度和剩余额度；查询本身不消耗业务额度。
+
+- 同一账号下所有 Access Secret 共享该账号的额度。
+- 页面效果测试与 API 直接调用共享该账号的额度。
+- 免费额度用完后，是否可继续付费调用及计费方式请查看[服务价格文档](https://developer.zhihu.com/docs?key=billing_price)。
+
+## Access Secret 使用规则
 
 - 单个账号最多可申请 20 个 Access Secret。
-- 同一账号下所有 Access Secret 共享同一个试用调用额度池。
-- 页面效果测试与 API 直接调用共享同一额度池。
-- 对应能力额度耗尽后，该账号下所有 Access Secret 均无法继续调用该能力。
-- Access Secret 具有完整 API 访问权限，不要泄露给无关人员。
+- Access Secret 是账号的 API 调用凭证，不要泄露给无关人员；可调用范围以账号实际授权为准。
 - 删除 Access Secret 后无法恢复；相关调用记录仍保留用于额度计算。
-
-额度和邀测规则可能调整。查询当前自然日统一额度时优先运行 `zhihu-cli quota`；查看趋势和调用记录时使用个人中心「用量统计」。知识库和小工具分别按统一额度展示。
 
 ## 常见问题
 
@@ -59,7 +55,7 @@ X-Request-Timestamp: <Unix 秒级时间戳>
 
 ### API 如何计费？
 
-当前处于邀测阶段。具体计费方案由商务团队根据使用需求提供定制方案。
+服务价格及计费说明请查看[服务价格文档](https://developer.zhihu.com/docs?key=billing_price)。
 
 ### 是否支持流式输出？
 

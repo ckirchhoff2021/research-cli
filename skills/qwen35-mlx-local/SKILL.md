@@ -1,6 +1,6 @@
 ---
 name: qwen35-mlx-local
-description: 在 Apple Silicon Mac 上基于 MLX 部署、管理与调用本地 Qwen3.5 OptiQ-4bit 量化对话模型（Qwen3.5-4B-OptiQ-4bit / Qwen3.5-9B-OptiQ-4bit）及本地 Qwen3-Embedding-0.6B-bf16 向量模型的技能，支持 mlx-lm（轻量）、mlx-optiq（官方完整版，含 MTP 投机解码、混合精度 KV-Cache、Anthropic/OpenAI 双协议与量化工具）与 mlx-embeddings（OpenAI /v1/embeddings 兼容向量服务）。当用户要求在本地跑 Qwen3.5、启动/切换本地 MLX 大模型或 Embedding 向量 API 服务、调用本地大模型做离线问答/总结/推理/代码生成/语义检索、对比 4B 与 9B 性能、或使用 optiq 量化/启动本地工作台时使用本技能。
+description: 在 Apple Silicon Mac 上部署、管理与调用本地 MLX Qwen3.5 OptiQ-4bit（4B/9B）及 Qwen3-Embedding-0.6B 向量服务，支持 mlx-lm、mlx-optiq（MTP/双协议/量化）与 OpenAI /v1/embeddings。当用户要求本地运行 Qwen3.5、启动/切换本地 MLX 大模型或向量服务、离线问答/代码/语义检索、或对比 4B 与 9B 时触发。
 ---
 
 # Qwen3.5 本地 MLX 部署与推理技能（双后端）

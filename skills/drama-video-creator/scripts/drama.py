@@ -127,7 +127,7 @@ def cmd_new(args):
                 [str(VENV_PY), str(IMAGE_GEN_SCRIPT), "--prompt", prompt, "--size", "2K"],
                 capture_output=True, text=True, cwd=str(PROJECT_ROOT), timeout=120)
             # Find latest generated image
-            img_out_dir = PROJECT_ROOT / "skills" / "image-generator" / "outputs"
+            img_out_dir = PROJECT_ROOT / "outputs" / "image-generator"
             imgs = sorted(img_out_dir.glob("dream_*.jpg"), key=os.path.getctime)
             if imgs:
                 import shutil

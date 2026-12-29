@@ -105,7 +105,8 @@ class ImageGenerator(object):
 
 
 def save_to_local(url):
-    output_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "outputs")
+    repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.realpath(__file__)))))
+    output_dir = os.path.join(repo_root, "outputs", "image-generator")
     os.makedirs(output_dir, exist_ok=True)
     
     ms_ts = int(time.time() * 1000)

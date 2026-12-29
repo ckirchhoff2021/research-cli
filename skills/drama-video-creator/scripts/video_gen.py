@@ -7,7 +7,7 @@ def generate_all_segments(project, base, venv_py, gen_script, project_root, args
     """Generate video for each shot."""
     segs_dir = base / "segments"
     segs_dir.mkdir(exist_ok=True)
-    out_dir = project_root / "skills" / "video-generator" / "outputs"
+    out_dir = project_root / "outputs" / "video-generator"
     chars = {c["name"]: c for c in project.get("script", {}).get("characters", [])}
 
     for si, shot in enumerate(project.get("shots", [])):
@@ -30,7 +30,7 @@ def generate_all_segments(project, base, venv_py, gen_script, project_root, args
                 char_refs.append((cn, ri))
         chars_dir = base / "characters"
         image_gen_script = project_root / "skills" / "image-generator" / "scripts" / "generator.py"
-        img_out_dir = project_root / "skills" / "image-generator" / "outputs"
+        img_out_dir = project_root / "outputs" / "image-generator"
 
         print(f"\n{'='*50}")
         print(f"  镜头{idx:02d}: {shot.get('title','')}")

@@ -1,9 +1,9 @@
 {
   "package": "zhihu-cli-skill",
-  "version": "0.5.0",
+  "version": "0.7.5",
   "skill": "zhihu",
   "cli": {
-    "min_version": "0.5.0",
+    "min_version": "0.6.1",
     "update_manifest_url": "https://developer-cdn.zhihu.com/zhihu-cli/releases/stable/manifest.json",
     "platforms": [
       "darwin-arm64",

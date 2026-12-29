@@ -137,7 +137,7 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--height", type=int, default=None, help="URL 图片原图高（像素）")
     p.add_argument("--size", default="2K", choices=["1K", "1.5K", "2K"])
     p.add_argument("--out-dir", type=Path, default=None,
-                   help="输出目录，默认 <skill>/outputs/interactive_edit")
+                   help="输出目录，默认 outputs/image-generator/interactive_edit")
     return p.parse_args()
 
 
@@ -155,7 +155,7 @@ def main() -> int:
             size_wh = read_image_size(images[0])
 
     prompt = build_prompt(args, size_wh)
-    out_dir = args.out_dir or (SKILL_DIR / "outputs" / "interactive_edit")
+    out_dir = args.out_dir or (REPO_ROOT / "outputs" / "image-generator" / "interactive_edit")
     edit(images, prompt, args.size, out_dir)
     return 0
 

@@ -42,7 +42,7 @@ pip install markdown pygments python-frontmatter jinja2
 ## 使用方法
 ### 基础命令
 ```bash
-python scripts/convert.py <输入文件路径> [选项]
+.venv/bin/python skills/markdown-to-html/scripts/convert.py <输入文件路径> [选项]
 ```
 
 ### 选项参数
@@ -60,17 +60,17 @@ python scripts/convert.py <输入文件路径> [选项]
 ### 使用示例
 1. 转换Markdown为水墨风格HTML：
 ```bash
-python scripts/convert.py examples/sample.md -s ink-wash -o output/ink-wash-demo.html
+.venv/bin/python skills/markdown-to-html/scripts/convert.py examples/sample.md -s ink-wash -o outputs/html/ink-wash-demo.html
 ```
 
 2. 转换纯文本为学术风格：
 ```bash
-python scripts/convert.py readme.txt -s academic -t "项目说明文档" -a "陈祥"
+.venv/bin/python skills/markdown-to-html/scripts/convert.py readme.txt -s academic -t "项目说明文档" -a "陈祥"
 ```
 
 3. 批量转换目录下所有md文件：
 ```bash
-for f in docs/*.md; do python scripts/convert.py "$f" -s modern -o "output/$(basename "$f" .md).html"; done
+for f in docs/*.md; do .venv/bin/python skills/markdown-to-html/scripts/convert.py "$f" -s modern -o "outputs/html/$(basename "$f" .md).html"; done
 ```
 
 ## 风格说明

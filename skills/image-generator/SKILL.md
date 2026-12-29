@@ -52,6 +52,8 @@ description: 生成图像、图像风格转换、多图融合的专业技能，�
 | image | 否 | 参考图路径或 URL；支持单张，也支持通过重复 `--image` 或逗号分隔传入多张 |
 | size | 否 | 输出图像尺寸，默认 `2K`，支持 `1K` / `1.5K` / `2K`（Seedream 5.0 pro/flash） |
 
+> **横版/自定义尺寸**：`generator.py` 的 `--size` 只有 1K/1.5K/2K（Seedream 默认竖版 5:7，2K=1760×2464）。要横版图（如游戏菜单 banner 16:9）不能走 `--size`，直接脚本里调 `ImageGenerator.text2image(size='1792x1024')` 传自定义宽高字符串（API 接受）。单文件网页游戏嵌入：生成后 PIL 缩到宽 1200px、`quality=78`（约 110KB），base64 内联为 CSS `background:url('data:image/jpeg;base64,...')`（约 +165KB 字符，可接受）。生成后若 `vision_analyze` 解码失败/超时，用 PIL `im.verify()` 验文件完整 + 浏览器 `new Image().src=dataURI` 验 base64 可解码即可。
+
 ## 输出要求
 每次生成完成后必须同时返回：
 1. 图像预览链接（可直接查看）

@@ -103,3 +103,5 @@ description: 优化和评测现有 Skill。用于执行目标 Skill、采集和�
 
 ## 注意事项
 本文档中的 `outputs/...` 表示 `skill-optimizer` 根目录下的产物目录；若按参考文档中的命令在 `scripts/` 目录执行，则对应路径写法为 `../outputs/...` 和 `../assets/...`。除非另有说明，单次优化的全部产物都应落在 `outputs/<skill-name>/<run_id>/` 目录下。
+
+> **本仓库适配提示**：在 `research-cli` 中运行时，优先复用仓库根目录 `.env` 凭据，并建议将优化产物归档至仓库根 `outputs/skill-optimizer/<skill-name>/<run_id>/`（避免污染 `skills/` 目录）。
