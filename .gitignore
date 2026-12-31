@@ -3,6 +3,7 @@
 .venv-tts/
 .venv-cosyvoice/
 .venv-optiq/
+.venv-mflux/
 *__pycache__/
 uv.lock
 outputs/

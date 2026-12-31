@@ -50,7 +50,7 @@ flowchart TB
 
 ## 2. 多虚拟环境对照表
 
-为避免 Apple MLX 生态中同名包或版本冲突（尤其是 `mlx-audio` 与 `mlx-audio-plus` 共用 `mlx_audio` 命名空间），仓库使用 4 个独立虚拟环境：
+为避免 Apple MLX 生态中同名包或版本冲突（尤其是 `mlx-audio` 与 `mlx-audio-plus` 共用 `mlx_audio` 命名空间），仓库使用 5 个独立虚拟环境：
 
 | 环境目录 | 核心用途 | 关键依赖 / 服务 |
 |---|---|---|
@@ -58,6 +58,7 @@ flowchart TB
 | `.venv-optiq` | 本地 Qwen3.5 推理 & Harness-RL 强化学习训练 | `mlx-lm`、`mlx-optiq`、`mlx-embeddings`、`harness_rl` |
 | `.venv-tts` | 本地多语种语音识别（STT）与官方语音合成 | 官方 `mlx-audio`（SenseVoiceSmall、Qwen3-TTS） |
 | `.venv-cosyvoice` | 零样本声音克隆与指令式 TTS | `mlx-audio-plus`（CosyVoice2 / CosyVoice3） |
+| `.venv-mflux` | 本地离线图像生成（文生图 / 图生图） | `mflux`、`mlx`（Qwen-Image-2.1-mflux-q4） |
 
 > ⚠️ 原则：不要在同一个环境里混装 `mlx-audio` 和 `mlx-audio-plus`；Metal GPU 推理/训练需在具备 Apple Silicon GPU 的本地终端运行。
 
